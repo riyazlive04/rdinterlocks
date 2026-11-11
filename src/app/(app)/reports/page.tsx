@@ -114,7 +114,7 @@ export default async function ReportsPage({
       prisma.operator.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       prisma.mason.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       prisma.loader.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-      prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+      prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     ]);
 
   const people = [

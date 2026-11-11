@@ -14,9 +14,9 @@ function daysAgo(n: number) {
 /**
  * Refuses to run against a database that already holds real work.
  *
- * Everything below this is a WIPE: 34 deleteMany() calls covering clients,
- * orders, deliveries, cash, expenses, payroll, employees, the price matrix,
- * users and settings. That is correct for a fresh install and catastrophic
+ * Everything below this is a WIPE: 33 deleteMany() calls covering clients,
+ * orders, deliveries, cash, expenses, payroll, the price matrix, users
+ * (which carry the staff payroll since the Employee merge) and settings. That is correct for a fresh install and catastrophic
  * anywhere else — and README.md lists `npm run db:seed` as step 2 of "Run
  * locally", which is exactly the instruction somebody follows while pointing
  * at the live database.
@@ -90,7 +90,6 @@ async function main() {
   await prisma.productionEntry.deleteMany();
   await prisma.tipper.deleteMany();
   await prisma.vendor.deleteMany();
-  await prisma.employee.deleteMany();
   await prisma.loader.deleteMany();
   await prisma.mason.deleteMany();
   await prisma.operator.deleteMany();
@@ -295,13 +294,30 @@ async function main() {
     ].map((d) => prisma.loader.create({ data: d }))
   );
 
-  // Employees
+  // Staff. These were `Employee` rows until the merge on 2026-11-10 — they are
+  // Users now, so they each get a login as well as a salary. `role` is the
+  // access level; `jobTitle` is what they actually do.
+  const staffPinHash = await bcrypt.hash(password, 10);
   const employees = await Promise.all([
-    prisma.employee.create({
-      data: { name: "Rajesh (Driver)", role: "driver", payType: "daily", payRate: 800 },
+    prisma.user.create({
+      data: {
+        name: "Rajesh (Driver)",
+        pinHash: staffPinHash,
+        role: "staff",
+        jobTitle: "driver",
+        payType: "daily",
+        payRate: 800,
+      },
     }),
-    prisma.employee.create({
-      data: { name: "Watchman", role: "watchman", payType: "monthly", payRate: 12000 },
+    prisma.user.create({
+      data: {
+        name: "Watchman",
+        pinHash: staffPinHash,
+        role: "staff",
+        jobTitle: "watchman",
+        payType: "monthly",
+        payRate: 12000,
+      },
     }),
   ]);
 
@@ -590,9 +606,9 @@ async function main() {
   // Sample employee attendance for today
   for (const emp of employees) {
     await prisma.employeeAttendance.upsert({
-      where: { date_employeeId: { date: daysAgo(0), employeeId: emp.id } },
+      where: { date_userId: { date: daysAgo(0), userId: emp.id } },
       update: { status: "present" },
-      create: { date: daysAgo(0), employeeId: emp.id, status: "present" },
+      create: { date: daysAgo(0), userId: emp.id, status: "present" },
     });
   }
 

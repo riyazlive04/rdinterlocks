@@ -124,7 +124,7 @@ export default async function PayrollPage({
       include: { works: { where: { date: range } } },
       orderBy: { name: "asc" },
     }),
-    prisma.employee.findMany({
+    prisma.user.findMany({
       where: { active: true },
       include: {
         attendance: { where: { date: range } },
@@ -138,7 +138,7 @@ export default async function PayrollPage({
     prisma.employeePayout.findMany({ where: { date: range } }),
   ]);
 
-  type Fk = "operatorId" | "masonId" | "loaderId" | "employeeId";
+  type Fk = "operatorId" | "masonId" | "loaderId" | "userId";
   const advanceFor = (key: Fk, id: string) =>
     periodAdvances.filter((a) => a[key] === id).reduce((s, a) => s + a.amount, 0);
   const openAdvanceFor = (key: Fk, id: string) =>
@@ -188,16 +188,16 @@ export default async function PayrollPage({
     // Employees can be paid from their own page (EmployeePayout) OR here
     // (WorkerPayout) — count both so "paid" is accurate either way.
     const paid =
-      payouts.filter((p) => p.employeeId === e.id).reduce((s, p) => s + p.netPaid, 0) +
-      workerPaidFor("employeeId", e.id);
+      payouts.filter((p) => p.userId === e.id).reduce((s, p) => s + p.netPaid, 0) +
+      workerPaidFor("userId", e.id);
     return {
       id: e.id,
       name: e.name,
       personType: "employee",
       earned: earned + loadingEarned,
-      advances: advanceFor("employeeId", e.id),
+      advances: advanceFor("userId", e.id),
       paid,
-      openAdvances: openAdvanceFor("employeeId", e.id),
+      openAdvances: openAdvanceFor("userId", e.id),
     };
   });
 

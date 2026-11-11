@@ -4,30 +4,34 @@ import { Avatar, Card, PageHeader, Pill, EmptyState } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { Icon } from "@/components/icons";
 import { formatINR, startOfDay, endOfDay } from "@/lib/format";
+import { roleLabel } from "@/lib/roles";
 
 export default async function EmployeesPage() {
   await requireArea("employees");
   const today = startOfDay();
+  // Everyone active, not a paid-staff subset: the Employee table was merged
+  // into User on 2026-11-10 precisely so there is one list of people. An
+  // office login simply shows no pay rate.
   const [employees, attendance, advances] = await Promise.all([
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.employeeAttendance.findMany({ where: { date: { gte: today, lte: endOfDay() } } }),
     prisma.advance.findMany({ where: { personType: "employee", settled: false } }),
   ]);
 
-  const attMap = new Map(attendance.map((a) => [a.employeeId, a.status]));
+  const attMap = new Map(attendance.map((a) => [a.userId, a.status]));
   const advMap: Record<string, number> = {};
   for (const a of advances) {
-    if (a.employeeId) advMap[a.employeeId] = (advMap[a.employeeId] ?? 0) + a.amount;
+    if (a.userId) advMap[a.userId] = (advMap[a.userId] ?? 0) + a.amount;
   }
 
   return (
     <>
       <PageHeader
         title="Employees"
-        sub="Drivers, watchmen, and other staff - attendance + salary"
+        sub="Everyone on the team - attendance + salary"
         right={
           <Link
-            href="/settings/employees"
+            href="/settings/users"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-[13px] font-semibold hover:bg-slate-200"
           >
             <Icon.Settings size={16} /> Manage
@@ -38,13 +42,13 @@ export default async function EmployeesPage() {
       {employees.length === 0 ? (
         <EmptyState
           title="No employees yet"
-          sub="Add staff in Settings to start tracking attendance and salary."
+          sub="Add people in Settings → Team to start tracking attendance and salary."
           action={
             <Link
-              href="/settings/employees"
+              href="/settings/users"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-red text-white text-[13px] font-semibold"
             >
-              <Icon.Plus size={16} /> Add employee
+              <Icon.Plus size={16} /> Add person
             </Link>
           }
         />
@@ -77,7 +81,10 @@ export default async function EmployeesPage() {
                 <div className="flex-1 min-w-0">
                   <div className="text-[14px] font-bold text-ink">{e.name}</div>
                   <div className="text-[11px] text-slate-500">
-                    {e.role} · {e.payType} ₹{e.payRate.toLocaleString("en-IN")}
+                    {e.jobTitle || roleLabel(e.role)}
+                    {e.payRate > 0
+                      ? ` · ${e.payType} ₹${e.payRate.toLocaleString("en-IN")}`
+                      : " · no salary set"}
                   </div>
                   <div className="flex gap-1.5 mt-1">
                     <Pill tone="slate">{status}</Pill>

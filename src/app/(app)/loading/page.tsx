@@ -30,7 +30,7 @@ export default async function LoadingPage({
         ? { loaderId: wId }
         : wType === "operator"
           ? { operatorId: wId }
-          : { employeeId: wId }
+          : { userId: wId }
       : {};
 
   // "none" lists the entries saved without a customer, so they can be found
@@ -41,12 +41,12 @@ export default async function LoadingPage({
   const [works, loaders, operators, employees, clients] = await Promise.all([
     prisma.loadingWork.findMany({
       where: { date: { gte: from, lte: to }, ...workerWhere, ...clientWhere },
-      include: { loader: true, operator: true, employee: true, brickSize: true, client: true, tipper: true },
+      include: { loader: true, operator: true, user: true, brickSize: true, client: true, tipper: true },
       orderBy: { date: "desc" },
     }),
     prisma.loader.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.operator.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.client.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
 
@@ -238,7 +238,7 @@ export default async function LoadingPage({
                   <tr key={w.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                     <Td>{formatShortDate(w.date)}</Td>
                     <Td className="font-semibold">
-                      {w.loader?.name ?? w.operator?.name ?? w.employee?.name ?? "-"}
+                      {w.loader?.name ?? w.operator?.name ?? w.user?.name ?? "-"}
                     </Td>
                     <Td>
                       {w.client || w.vehicleRequested || w.tipper ? (

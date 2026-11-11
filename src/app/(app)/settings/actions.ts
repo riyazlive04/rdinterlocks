@@ -419,41 +419,8 @@ export async function deleteLoader(id: string) {
   revalidatePath("/settings/loaders");
 }
 
-// ─── Employees ────────────────────────────────────────────────────────
-
-const empSchema = z.object({
-  name: z.string().min(1),
-  role: z.string().default("staff"),
-  payType: z.enum(["monthly", "daily", "hourly"]),
-  payRate: z.number().nonnegative(),
-  payFrequency: z.enum(["weekly", "monthly"]).default("monthly"),
-  phone: z.string().optional(),
-});
-
-export async function createEmployee(data: z.infer<typeof empSchema>) {
-  await requireAdmin();
-  const p = empSchema.parse(data);
-  await prisma.employee.create({
-    data: { ...p, name: p.name.trim(), phone: p.phone?.trim() || null },
-  });
-  revalidatePath("/settings/employees");
-  revalidatePath("/employees");
-}
-export async function updateEmployee(id: string, data: z.infer<typeof empSchema>) {
-  await requireAdmin();
-  const p = empSchema.parse(data);
-  await prisma.employee.update({
-    where: { id },
-    data: { ...p, name: p.name.trim(), phone: p.phone?.trim() || null },
-  });
-  revalidatePath("/settings/employees");
-  revalidatePath("/employees");
-}
-export async function deleteEmployee(id: string) {
-  await requireAdmin();
-  await prisma.employee.update({ where: { id }, data: { active: false } });
-  revalidatePath("/settings/employees");
-}
+// Employees were a separate table until 2026-11-10. Their CRUD now lives in
+// createUser/updateUser below, since a person is one row.
 
 // ─── Vendors & Tippers ────────────────────────────────────────────────
 
@@ -686,6 +653,34 @@ export async function changePassword(data: z.infer<typeof passwordSchema>) {
 // so saving either threw a validation error from a form that looked valid.
 const roleEnum = z.enum(ROLES);
 
+// The payroll half of a person, merged in from the old Employee table. All
+// optional: an office login that draws no salary leaves payRate at 0, which
+// reads as "not tracked" on the employees screen.
+const payrollFields = {
+  jobTitle: z.string().optional(),
+  payType: z.enum(["monthly", "daily", "hourly"]).default("monthly"),
+  payRate: z.number().nonnegative().default(0),
+  payFrequency: z.enum(["weekly", "monthly"]).default("monthly"),
+  phone: z.string().optional(),
+};
+
+/** The payroll columns, trimmed and ready to write. */
+function payrollData(p: {
+  jobTitle?: string;
+  payType: "monthly" | "daily" | "hourly";
+  payRate: number;
+  payFrequency: "weekly" | "monthly";
+  phone?: string;
+}) {
+  return {
+    jobTitle: p.jobTitle?.trim() || null,
+    payType: p.payType,
+    payRate: p.payRate,
+    payFrequency: p.payFrequency,
+    phone: p.phone?.trim() || null,
+  };
+}
+
 const userCreateSchema = z.object({
   name: z.string().min(1),
   // Length is checked against the ROLE below, not here: an owner or manager
@@ -694,6 +689,7 @@ const userCreateSchema = z.object({
   password: z.string().min(1),
   role: roleEnum.default("manager"),
   permissions: z.array(z.string()).default([]),
+  ...payrollFields,
 });
 
 /**
@@ -767,9 +763,11 @@ export async function createUser(input: z.infer<typeof userCreateSchema>) {
       // admins implicitly have everything, so we don't store per-area grants
       permissions: isFullAccess(p.role) ? [] : p.permissions,
       active: true,
+      ...payrollData(p),
     },
   });
   revalidatePath("/settings/users");
+  revalidatePath("/employees");
 }
 
 const userUpdateSchema = z.object({
@@ -778,6 +776,7 @@ const userUpdateSchema = z.object({
   permissions: z.array(z.string()).default([]),
   active: z.boolean().default(true),
   password: z.string().optional(),
+  ...payrollFields,
 });
 
 async function adminCount(activeOnly = true) {
@@ -832,11 +831,17 @@ export async function updateUser(id: string, input: z.infer<typeof userUpdateSch
     permissions: string[];
     active: boolean;
     pinHash?: string;
+    jobTitle: string | null;
+    payType: string;
+    payRate: number;
+    payFrequency: string;
+    phone: string | null;
   } = {
     name: p.name.trim(),
     role: p.role,
     permissions: isFullAccess(p.role) ? [] : p.permissions,
     active: p.active,
+    ...payrollData(p),
   };
   // A blank field means "leave the password alone". A non-blank one is
   // checked against the role the user will HOLD after this edit — promoting
@@ -849,6 +854,8 @@ export async function updateUser(id: string, input: z.infer<typeof userUpdateSch
   }
   await prisma.user.update({ where: { id }, data });
   revalidatePath("/settings/users");
+  revalidatePath("/employees");
+  revalidatePath(`/employees/${id}`);
 }
 
 /**
@@ -924,15 +931,29 @@ export async function deleteUser(id: string) {
   // it and still blocks sign-in, which is what "this person has left" nearly
   // always means. Delete stays available for a genuine mistake — a duplicate
   // account created minutes ago, which by definition has no history.
-  const [taskCount, shiftCount, leadCount] = await Promise.all([
+  // Payroll is counted alongside the rest since the Employee merge, and it is
+  // the more dangerous half: Advance/Leave/WorkerPayout/LoadingWork hold
+  // `userId` as OPTIONAL, so the referential action is SetNull — deleting
+  // somebody with an unsettled advance would not fail, it would quietly
+  // detach the money from the person who owes it.
+  const [taskCount, shiftCount, leadCount, payrollCount] = await Promise.all([
     prisma.task.count({ where: { assignedToId: id } }),
     prisma.dutySession.count({ where: { userId: id } }),
     prisma.lead.count({ where: { ownerUserId: id } }),
+    Promise.all([
+      prisma.employeeAttendance.count({ where: { userId: id } }),
+      prisma.employeePayout.count({ where: { userId: id } }),
+      prisma.advance.count({ where: { userId: id } }),
+      prisma.leave.count({ where: { userId: id } }),
+      prisma.workerPayout.count({ where: { userId: id } }),
+      prisma.loadingWork.count({ where: { userId: id } }),
+    ]).then((counts) => counts.reduce((a, b) => a + b, 0)),
   ]);
-  if (taskCount + shiftCount + leadCount > 0) {
+  if (taskCount + shiftCount + leadCount + payrollCount > 0) {
     throw new Error(
       `${target.name} has history in the system (${taskCount} task(s), ${shiftCount} shift(s), ` +
-        `${leadCount} lead(s)). Deleting would take their tasks and shift record with them — ` +
+        `${leadCount} lead(s), ${payrollCount} attendance/pay record(s)). Deleting would take ` +
+        `their tasks and shift record with them and detach their pay history — ` +
         `switch the account to inactive instead, which blocks sign-in and keeps the history.`
     );
   }

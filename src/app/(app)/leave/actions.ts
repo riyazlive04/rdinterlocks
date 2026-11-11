@@ -13,7 +13,10 @@ function fk(type: "operator" | "loader" | "mason" | "employee", id: string) {
     operatorId: type === "operator" ? id : null,
     loaderId: type === "loader" ? id : null,
     masonId: type === "mason" ? id : null,
-    employeeId: type === "employee" ? id : null,
+    // `personType` stays "employee": it still distinguishes a staff member
+    // from an operator/mason/loader, which are their own tables. Only the
+    // column moved, from Employee to User.
+    userId: type === "employee" ? id : null,
   };
 }
 
@@ -36,7 +39,7 @@ export async function createLeaves(input: z.infer<typeof schema>) {
   const key = (t: string, id: string) => `${t}:${id}`;
   const have = new Set(
     existing.map((e) =>
-      key(e.personType, e.operatorId ?? e.loaderId ?? e.masonId ?? e.employeeId ?? "")
+      key(e.personType, e.operatorId ?? e.loaderId ?? e.masonId ?? e.userId ?? "")
     )
   );
   const toCreate = p.persons.filter((w) => !have.has(key(w.type, w.id)));

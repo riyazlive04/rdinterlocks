@@ -74,6 +74,77 @@ All figures below are from a real run against a throwaway Postgres on
 **1,254 assertions, 0 failures** (`npm test` exit 0). Typecheck clean.
 Lint: 0 errors, 17 warnings, all pre-existing unused imports.
 
+### Team merge: `Employee` into `User` (2026-11-11)
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npx eslint .` | 0 errors, 17 warnings (all pre-existing unused imports) |
+| `npm run test:unit` | **50/50**, **128/128**, **35/35** — no regressions |
+| `npm run build` | clean; `/settings/employees` gone from the route list, `/settings/users` present |
+| `probe-routes.mjs` | **all 62 routes 200**, incl. `/employees`, `/employees/[id]`, `/payroll`, `/leave`, `/loading`, `/reports?kind=wages` |
+| `migrate diff` after applying | **empty migration** — live schema now matches the code exactly |
+| snapshot diff | exactly the intended change, nothing else (see below) |
+| `scripts/e2e/run-team-merge.ts` | **NOT RUN** — see gap below |
+
+**`/payroll` and `/leave` were never in `probe-routes.mjs`** and are the two
+screens this change touched most. Added; both 200.
+
+**Snapshot diff** (`prisma/pending/2026-11-11-{before,after}-employee-merge.txt`),
+68→67 tables, 621→618 columns:
+- `Employee` table and its 9 columns dropped; `User` 2 → 8 rows
+- 6 × `employeeId` → `userId`, identical type and nullability each time
+- `User` gained the 6 payroll columns
+- nothing else
+
+**Live data after the merge** — the six staff carried across with their job
+titles and salaries intact, all at `role=staff` (the owner's choice), each with
+a 60-char bcrypt hash of random bytes they cannot sign in with:
+
+| Name | role | jobTitle | pay |
+|---|---|---|---|
+| Admin | admin | — | not tracked |
+| Manager | manager | — | not tracked |
+| Dhinakar | staff | Manager | ₹17,000 monthly |
+| Mubarak | staff | Supervisor | ₹15,000 monthly |
+| Dharshini | staff | Accounts | ₹10,000 monthly |
+| Vidhya / Elaiyarani / Thavamani | staff | Telecaller | ₹10,000 monthly |
+
+#### Regression found and fixed during review
+
+The reports' **role column read `Employee.role`, which WAS the job title.**
+After the merge `User.role` is the access level, so the wages sheet and the
+salary report listed six people as "staff" — losing the only distinction that
+column carried. Both sites now read `jobTitle ?? role`
+(`src/lib/reports.ts:1079`, `:1434`). Verified live: `/reports?kind=wages`
+renders "Telecaller", "Supervisor" and "Manager" against the right names.
+
+Checked and found safe for the same class of bug: `/payroll` (uses
+`personType`, unchanged), `/leave` and `/loading` (names only). The accrued
+salary loops are guarded by `earned > 0` and `payRate <= 0`, so the two office
+logins with no salary add no ₹0 rows.
+
+**Rendered-output checks** (authenticated as owner against the dev server):
+`/employees` shows the imported names, job titles, `₹17,000` and `no salary set`;
+`/settings` shows **Team** and no longer links to `/settings/employees`, which
+now returns **404**. The "Pay & details" form fields (`Job title`, `Pay rate`,
+`Salary frequency`, the `driver, watchman…` placeholder) are confirmed present
+in the shipped client bundle — they are inside the conditional edit form, so
+they are absent from the initial HTML by design.
+
+#### Gap: the new suite has not been run
+
+`scripts/e2e/run-team-merge.ts` (TM-01…TM-06) is written and typechecks, but
+**no assertion in it has ever executed.** It writes and deletes rows, so it
+refuses a non-local `DATABASE_URL` — and this machine has no reachable
+throwaway database: Docker Desktop would not bring its daemon up, and the
+native PostgreSQL 18 on `localhost:5432` needs a password nobody has supplied.
+Running it against production was not attempted and must not be.
+
+TM-06 is the one whose absence matters: it is the only check on the
+`deleteUser` payroll guard, and that guard is all that stands between a delete
+and silently detaching an unsettled advance from the person who owes it.
+
 ### After merging `main` (2026-11-03)
 
 The merge of `origin/main` conflicted in 23 files. Re-verified afterwards:

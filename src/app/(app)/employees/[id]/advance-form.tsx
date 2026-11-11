@@ -6,17 +6,17 @@ import { formatISODate } from "@/lib/format";
 
 type Sub = {
   date: string;
-  employeeId: string;
+  userId: string;
   amount: number;
   notes?: string;
   method: "cash" | "gpay" | "bank" | "upi" | "cheque";
 };
 
 export function AdvanceForm({
-  employeeId,
+  userId,
   onSubmit,
 }: {
-  employeeId: string;
+  userId: string;
   onSubmit: (d: Sub) => Promise<void>;
 }) {
   const router = useRouter();
@@ -33,7 +33,7 @@ export function AdvanceForm({
     if (!n || n <= 0) return setError("Enter an amount");
     startTransition(async () => {
       try {
-        await onSubmit({ date, employeeId, amount: n, notes: notes || undefined, method });
+        await onSubmit({ date, userId, amount: n, notes: notes || undefined, method });
         setAmount("");
         setNotes("");
         router.refresh();

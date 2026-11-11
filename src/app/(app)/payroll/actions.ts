@@ -26,7 +26,7 @@ export async function createWorkerAdvance(input: z.infer<typeof schema>) {
     operatorId?: string;
     masonId?: string;
     loaderId?: string;
-    employeeId?: string;
+    userId?: string;
   } = {};
 
   if (p.personType === "operator") {
@@ -45,10 +45,10 @@ export async function createWorkerAdvance(input: z.infer<typeof schema>) {
     name = l.name;
     fk.loaderId = l.id;
   } else {
-    const e = await prisma.employee.findUnique({ where: { id: p.personId } });
+    const e = await prisma.user.findUnique({ where: { id: p.personId } });
     if (!e) throw new Error("Employee not found");
     name = e.name;
-    fk.employeeId = e.id;
+    fk.userId = e.id;
   }
 
   const categoryLabel =
@@ -97,9 +97,9 @@ async function resolvePerson(personType: PersonType, personId: string) {
     if (!l) throw new Error("Loader not found");
     return { name: l.name, fkKey: "loaderId" as const };
   }
-  const e = await prisma.employee.findUnique({ where: { id: personId } });
+  const e = await prisma.user.findUnique({ where: { id: personId } });
   if (!e) throw new Error("Employee not found");
-  return { name: e.name, fkKey: "employeeId" as const };
+  return { name: e.name, fkKey: "userId" as const };
 }
 
 type PersonType = "operator" | "mason" | "loader" | "employee";

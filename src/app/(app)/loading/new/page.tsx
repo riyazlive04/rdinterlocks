@@ -10,7 +10,7 @@ export default async function NewLoadingPage() {
     await Promise.all([
       prisma.loader.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       prisma.operator.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-      prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+      prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       prisma.brickSize.findMany({ orderBy: { order: "asc" } }),
       prisma.constructionType.findMany({ orderBy: { order: "asc" } }),
       prisma.brickPrice.findMany({ where: { active: true } }),

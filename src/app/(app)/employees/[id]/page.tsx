@@ -11,6 +11,7 @@ import {
   startOfDay,
   startOfMonth,
 } from "@/lib/format";
+import { roleLabel } from "@/lib/roles";
 import { AttendanceControls } from "./attendance-controls";
 import { AdvanceForm } from "./advance-form";
 import { PayoutForm } from "./payout-form";
@@ -23,7 +24,7 @@ export default async function EmployeeDetailPage({
 }) {
   await requireArea("employees");
   const { id } = await params;
-  const employee = await prisma.employee.findUnique({ where: { id } });
+  const employee = await prisma.user.findUnique({ where: { id } });
   if (!employee) notFound();
 
   const today = startOfDay();
@@ -31,18 +32,18 @@ export default async function EmployeeDetailPage({
 
   const [attToday, attMonth, advances, payouts] = await Promise.all([
     prisma.employeeAttendance.findUnique({
-      where: { date_employeeId: { date: today, employeeId: id } },
+      where: { date_userId: { date: today, userId: id } },
     }),
     prisma.employeeAttendance.findMany({
-      where: { employeeId: id, date: { gte: monthStart } },
+      where: { userId: id, date: { gte: monthStart } },
     }),
     prisma.advance.findMany({
-      where: { employeeId: id },
+      where: { userId: id },
       orderBy: { date: "desc" },
       take: 10,
     }),
     prisma.employeePayout.findMany({
-      where: { employeeId: id },
+      where: { userId: id },
       orderBy: { date: "desc" },
       take: 6,
     }),
@@ -68,7 +69,12 @@ export default async function EmployeeDetailPage({
     <>
       <PageHeader
         title={employee.name}
-        sub={`${employee.role} · ${employee.payType} · ₹${employee.payRate.toLocaleString("en-IN")}`}
+        sub={
+          `${employee.jobTitle || roleLabel(employee.role)} · ` +
+          (employee.payRate > 0
+            ? `${employee.payType} · ₹${employee.payRate.toLocaleString("en-IN")}`
+            : "no salary set")
+        }
         back="/employees"
       />
 
@@ -111,7 +117,7 @@ export default async function EmployeeDetailPage({
               <span className="text-[11px] text-slate-500">{formatLongDate(new Date())}</span>
             </div>
             <AttendanceControls
-              employeeId={id}
+              userId={id}
               current={attToday?.status ?? null}
               onSet={async (status) => {
                 "use server";
@@ -123,7 +129,7 @@ export default async function EmployeeDetailPage({
           <Card>
             <h3 className="text-base font-bold mb-3">Salary payout</h3>
             <PayoutForm
-              employeeId={id}
+              userId={id}
               defaultBase={payoutBase}
               defaultPeriodStart={monthStart.toISOString().slice(0, 10)}
               defaultPeriodEnd={new Date().toISOString().slice(0, 10)}
@@ -166,7 +172,7 @@ export default async function EmployeeDetailPage({
           <Card>
             <h3 className="text-base font-bold mb-3">Give advance</h3>
             <AdvanceForm
-              employeeId={id}
+              userId={id}
               onSubmit={async (d) => {
                 "use server";
                 await giveEmployeeAdvance(d);

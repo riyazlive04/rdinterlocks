@@ -9,5 +9,10 @@ build/
 prisma/dev.db*
 prisma/*.db
 prisma/*.db-journal
+# Row backups taken by the migration scripts. The Employee one holds named
+# individuals' salaries — it belongs on the machine that ran the migration,
+# not in the history. The schema snapshots beside it carry no personal data
+# and are committed on purpose.
+prisma/pending/*-backup-*.json
 .DS_Store
 tsconfig.tsbuildinfo

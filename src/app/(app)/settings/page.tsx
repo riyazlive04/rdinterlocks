@@ -13,7 +13,6 @@ const sections: Array<{
     items: [
       { href: "/settings/factory", label: "Factory profile", sub: "Name, address, phone, GST", icon: "Building" },
       { href: "/settings/machines", label: "Machines", sub: "Production lines - rename or add", icon: "Tools" },
-      { href: "/settings/users", label: "Users & access", sub: "Add logins, set roles, disable accounts", icon: "Workers" },
       { href: "/settings/permissions", label: "Permission center", sub: "Every login against every area, in one grid", icon: "Check" },
       { href: "/settings/security", label: "Security", sub: "Change password", icon: "Settings" },
     ],
@@ -31,10 +30,10 @@ const sections: Array<{
   {
     group: "People",
     items: [
+      { href: "/settings/users", label: "Team", sub: "Logins, roles, access and salary — one row per person", icon: "Workers" },
       { href: "/settings/operators", label: "Operators", sub: "Production line workers", icon: "Users" },
       { href: "/settings/masons", label: "Masons", sub: "Site-laying workers", icon: "Hammer" },
       { href: "/settings/loaders", label: "Loaders", sub: "Truck loading workers", icon: "Box" },
-      { href: "/settings/employees", label: "Employees", sub: "Drivers, watchmen, staff", icon: "Workers" },
     ],
   },
   {

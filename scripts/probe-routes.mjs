@@ -20,7 +20,7 @@ const token = await new SignJWT({ userId: owner.id, name: owner.name, role: owne
 const cookie = `rd_session=${token}`;
 
 const client = await prisma.client.findFirst();
-const employee = await prisma.employee.findFirst();
+const employee = await prisma.user.findFirst();
 
 const routes = [
   "/",
@@ -40,6 +40,10 @@ const routes = [
   client ? `/clients/${client.id}` : null,
   client ? `/clients/${client.id}/orders/new` : null,
   "/employees",
+  // Both read User's payroll columns since the Employee merge, and neither was
+  // probed before — the two screens most likely to break on that change.
+  "/payroll",
+  "/leave",
   employee ? `/employees/${employee.id}` : null,
   "/cash",
   "/cash/new",
@@ -69,7 +73,7 @@ const routes = [
   "/settings/operators",
   "/settings/masons",
   "/settings/loaders",
-  "/settings/employees",
+  "/settings/users",
   "/settings/vendors",
   "/settings/tippers",
   // Lead intake, the quotation review gate and the send list.

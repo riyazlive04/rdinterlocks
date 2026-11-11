@@ -9,7 +9,7 @@ export function AttendanceControls({
   current,
   onSet,
 }: {
-  employeeId: string;
+  userId: string;
   current: string | null;
   onSet: (status: Status) => Promise<void>;
 }) {

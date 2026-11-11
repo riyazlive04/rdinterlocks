@@ -70,6 +70,13 @@ start of every session. Update whenever a decision is made.
 | Changing the **instruction** ≠ doing the work | Adding/removing a checklist step and setting recurrence need creator-or-senior standing; ticking a step needs only contributor. Otherwise an assignee could delete the part of the job they did not fancy, or commit a colleague to a daily task forever. |
 | Nobody outranks an **owner**, including for reading | So an owner's task is readable only by its assignee or creator, not by another owner. The phase 4 no-peers rule applied consistently to reading. Pinned by VIS-03. |
 | Base price matrix = the **0–20 km band** | The owner's rate chart prices by distance and has no factory-gate column. Stated as an assumption; change in Settings → Price matrix if collection differs. |
+| **`Employee` merged into `User`** (2026-11-10) | **Owner's ruling:** "the employee and the users are some no difference hence combine both together." The production data proved it: 6 Employee rows were the real staff (Accounts, Manager, Supervisor, 3× Telecaller) with salaries and **no logins**, while the only 2 logins were shared generic accounts ("Admin", "Manager"). Two tables meant maintaining the same person twice with nothing joining them. I first proposed keeping them separate with a `userId` link and was overruled — correctly. |
+| `role` is access, **`jobTitle`** is the job | The merge collided two fields both called `role`: `User.role` is the access level (owner/manager/supervisor/…), `Employee.role` was a free-text label ("driver", "watchman"). The label became `jobTitle`. A driver who logs in is `role: "staff"`, `jobTitle: "driver"`; nothing derives one from the other. |
+| `/employees` lists **everyone**, not paid staff only | The plan said filter on `payRate > 0 \|\| jobTitle`. Rejected while building: that reintroduces the hidden two-class split the merge exists to remove. An office login shows "no salary set", which is honest and needs no rule. |
+| `personType`/`workerType` keep the value **`"employee"`** | Operators, masons and loaders are still their own tables, so the discriminator still distinguishes something real. Only the FK column moved (`employeeId` → `userId`). Renaming the value would have churned four tables' data for nothing. |
+| The Employee merge is **hand-written SQL, never `db push`** | `migrate diff` emits `DROP COLUMN "employeeId"` ×6 and `DROP TABLE "Employee"` — it drops where it should rename, so every attendance row, payout, advance, leave and loading-work would lose its person and then the people would be deleted. The screens would come back up looking fine and empty. `prisma/migrate-employee-into-user.ts` does `RENAME COLUMN` instead, in one transaction, and aborts on any ambiguous name match. |
+| An imported employee's login is **active with an unusable password** | Not `active: false`: `/employees` filters on `active`, so importing them disabled would hide their payroll on the one screen that shows it. They get a bcrypt hash of 32 random bytes that is never printed, so the row exists and cannot be signed into until an owner sets a password. |
+| `deleteUser` now counts **payroll history** too | `Advance.userId`, `Leave.userId`, `WorkerPayout.userId` and `LoadingWork.userId` are nullable, so the referential action is SetNull: deleting somebody with an unsettled advance would not fail, it would quietly detach the money from the person who owes it. TM-06 proves the danger by showing the database itself permits it. |
 
 ## Conventions
 
@@ -145,7 +152,22 @@ start of every session. Update whenever a decision is made.
 
 ## Known issues
 
-- 16 ESLint warnings, all pre-existing unused imports.
+- 17 ESLint warnings, all pre-existing unused imports. 0 errors.
+- ~~**The Employee→User merge is not applied to production.**~~ **APPLIED
+  2026-11-11** on the owner's instruction. 6 employees became logins (all
+  `role: "staff"` — the owner's choice — with unusable passwords), `User` went
+  2 → 8 rows, and `migrate diff` is now an empty migration, so the live schema
+  matches the code. Before/after snapshots and the 6-row backup are in
+  `prisma/pending/`. **The six imported logins still have no usable password**
+  — set one in Settings → Team before any of them can sign in, and give them
+  real roles (Dhinakar is the Manager, Mubarak the Supervisor, three are
+  Telecallers) since they all landed on `staff`.
+- **`scripts/e2e/run-team-merge.ts` has never been run.** It refuses a
+  non-local database (it writes and deletes rows), and no throwaway database
+  was reachable: Docker Desktop's daemon would not come up, and the native
+  PostgreSQL 18 on `localhost:5432` needs a password that was not supplied.
+  TM-06 — the only cover for the `deleteUser` payroll guard — is therefore
+  unverified. Run it before trusting that guard.
 - **The live schema push is PREPARED AND REVIEWED but NOT APPLIED.** The
   exact SQL is committed at
   `prisma/pending/2026-11-03-task-extensions-and-stock-flag.sql`: entirely

@@ -7,24 +7,24 @@ import { prisma } from "@/lib/db";
 import { startOfDay } from "@/lib/format";
 
 export async function setAttendance(
-  employeeId: string,
+  userId: string,
   date: string,
   status: "present" | "absent" | "leave" | "half"
 ) {
   await requireArea("employees");
   const d = startOfDay(new Date(date));
   await prisma.employeeAttendance.upsert({
-    where: { date_employeeId: { date: d, employeeId } },
+    where: { date_userId: { date: d, userId } },
     update: { status },
-    create: { date: d, employeeId, status },
+    create: { date: d, userId, status },
   });
   revalidatePath("/employees");
-  revalidatePath(`/employees/${employeeId}`);
+  revalidatePath(`/employees/${userId}`);
 }
 
 const advanceSchema = z.object({
   date: z.string(),
-  employeeId: z.string().min(1),
+  userId: z.string().min(1),
   amount: z.number().positive(),
   notes: z.string().optional(),
   method: z.enum(["cash", "gpay", "bank", "upi", "cheque"]).default("cash"),
@@ -33,7 +33,7 @@ const advanceSchema = z.object({
 export async function giveEmployeeAdvance(input: z.infer<typeof advanceSchema>) {
   await requireArea("employees");
   const p = advanceSchema.parse(input);
-  const emp = await prisma.employee.findUnique({ where: { id: p.employeeId } });
+  const emp = await prisma.user.findUnique({ where: { id: p.userId } });
   if (!emp) throw new Error("Employee not found");
   await prisma.cashEntry.create({
     data: {
@@ -49,7 +49,7 @@ export async function giveEmployeeAdvance(input: z.infer<typeof advanceSchema>) 
         create: {
           date: new Date(p.date),
           personType: "employee",
-          employeeId: p.employeeId,
+          userId: p.userId,
           amount: p.amount,
           notes: p.notes,
         },
@@ -57,12 +57,12 @@ export async function giveEmployeeAdvance(input: z.infer<typeof advanceSchema>) 
     },
   });
   revalidatePath("/employees");
-  revalidatePath(`/employees/${p.employeeId}`);
+  revalidatePath(`/employees/${p.userId}`);
   revalidatePath("/cash");
 }
 
 const payoutSchema = z.object({
-  employeeId: z.string().min(1),
+  userId: z.string().min(1),
   date: z.string(),
   periodStart: z.string(),
   periodEnd: z.string(),
@@ -77,7 +77,7 @@ const payoutSchema = z.object({
 export async function recordPayout(input: z.infer<typeof payoutSchema>) {
   await requireArea("employees");
   const p = payoutSchema.parse(input);
-  const emp = await prisma.employee.findUnique({ where: { id: p.employeeId } });
+  const emp = await prisma.user.findUnique({ where: { id: p.userId } });
   if (!emp) throw new Error("Employee not found");
   const net = p.baseAmount + p.bonus - p.deductions - p.advancesSettled;
 
@@ -94,7 +94,7 @@ export async function recordPayout(input: z.infer<typeof payoutSchema>) {
       employeePayout: {
         create: {
           date: new Date(p.date),
-          employeeId: p.employeeId,
+          userId: p.userId,
           periodStart: new Date(p.periodStart),
           periodEnd: new Date(p.periodEnd),
           baseAmount: p.baseAmount,
@@ -112,7 +112,7 @@ export async function recordPayout(input: z.infer<typeof payoutSchema>) {
   let remaining = p.advancesSettled;
   if (remaining > 0) {
     const open = await prisma.advance.findMany({
-      where: { employeeId: p.employeeId, settled: false },
+      where: { userId: p.userId, settled: false },
       orderBy: { date: "asc" },
     });
     for (const a of open) {
@@ -127,7 +127,7 @@ export async function recordPayout(input: z.infer<typeof payoutSchema>) {
     }
   }
 
-  revalidatePath(`/employees/${p.employeeId}`);
+  revalidatePath(`/employees/${p.userId}`);
   revalidatePath("/employees");
   revalidatePath("/cash");
 }

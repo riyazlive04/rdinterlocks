@@ -95,7 +95,6 @@ async function main() {
     operators: await prisma.operator.count(),
     masons: await prisma.mason.count(),
     loaders: await prisma.loader.count(),
-    employees: await prisma.employee.count(),
     vendors: await prisma.vendor.count(),
     tippers: await prisma.tipper.count(),
     brickSizes: await prisma.brickSize.count(),

@@ -8,6 +8,34 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### Team merge: `Employee` folded into `User` — 2026-11-10
+One person is one row. `User` gained `jobTitle`, `payType`, `payRate`,
+`payFrequency`, `phone`, `joinedAt`; the `Employee` model is gone and the six
+tables that hung off it (attendance, payouts, advances, leaves, worker payouts,
+loading works) now point at `User` via `userId`.
+
+The owner's reading was borne out by the data: production had **6 Employee rows
+that were the real staff** — Accounts, Manager, Supervisor and three
+Telecallers, all with salaries and **no logins** — against **2 generic logins**
+("Admin", "Manager"). The same people were being maintained in two places with
+nothing joining them.
+
+- Settings → Employees deleted. Settings → Users is now **Team**, carries a
+  "Pay & details" block, and moved into the People group.
+- `Employee.role` (free text) became `User.jobTitle`; `User.role` stays the
+  access level. `personType: "employee"` is unchanged — operators, masons and
+  loaders are still separate tables.
+- `/employees` lists every active user, not a paid subset: filtering on
+  `payRate > 0` would rebuild the split the merge removes.
+- `deleteUser` now counts payroll history. Those FKs are nullable, so the
+  database's own action is SetNull — without the guard, deleting somebody with
+  an unsettled advance detaches the money rather than failing.
+- **Migration is hand-written** (`prisma/migrate-employee-into-user.ts`,
+  dry-run by default). `prisma db push` would `DROP COLUMN employeeId` ×6 and
+  `DROP TABLE Employee`; this does `RENAME COLUMN` in one transaction and
+  aborts on ambiguous name matches. **Not yet applied to production.**
+- Tests: `scripts/e2e/run-team-merge.ts` (TM-01…TM-06).
+
 ### Lead intake webhook — `554eb21`
 Provider-agnostic HMAC-signed endpoint at `/api/v1/leads/webhook/[channel]`,
 configured entirely through `LEAD_WEBHOOK_CHANNELS`. `LeadWebhookDelivery`

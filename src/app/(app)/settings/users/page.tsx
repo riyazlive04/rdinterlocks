@@ -16,8 +16,8 @@ export default async function UsersPage() {
   return (
     <>
       <PageHeader
-        title="Users & access"
-        sub="Create logins for staff and choose what each can see"
+        title="Team"
+        sub="One row per person — their login, what they can see, and what they are paid"
         back="/settings"
       />
       <UsersManager
@@ -28,6 +28,11 @@ export default async function UsersPage() {
           role: u.role,
           active: u.active,
           permissions: u.permissions,
+          jobTitle: u.jobTitle ?? "",
+          payType: u.payType,
+          payRate: u.payRate,
+          payFrequency: u.payFrequency,
+          phone: u.phone ?? "",
         }))}
         onCreate={async (d) => {
           "use server";

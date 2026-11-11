@@ -19,7 +19,8 @@ function workerData(type: "loader" | "operator" | "employee", id: string) {
     workerType: type,
     loaderId: type === "loader" ? id : null,
     operatorId: type === "operator" ? id : null,
-    employeeId: type === "employee" ? id : null,
+    // `workerType` stays "employee" — see the note in leave/actions.ts.
+    userId: type === "employee" ? id : null,
   };
 }
 

@@ -7,22 +7,45 @@ import { DEFAULT_AREAS_BY_ROLE } from "@/lib/access";
 import { ROLES, isFullAccess, minPasswordLength, passwordProblem, roleLabel, type Role } from "@/lib/roles";
 
 type Area = { key: string; label: string };
+
+/** The payroll half, merged in from the old Employee table on 2026-11-10. */
+type PayType = "monthly" | "daily" | "hourly";
+type PayFrequency = "weekly" | "monthly";
+
+const PAY_TYPES = ["monthly", "daily", "hourly"] as const;
+const PAY_FREQUENCIES = ["weekly", "monthly"] as const;
+
+type Payroll = {
+  jobTitle: string;
+  payType: PayType;
+  payRate: number;
+  payFrequency: PayFrequency;
+  phone: string;
+};
+
+// Read side: Prisma hands these back as plain strings, narrowed on edit the
+// same way `role` already is.
 type User = {
   id: string;
   name: string;
   role: string;
   active: boolean;
   permissions: string[];
+  jobTitle: string;
+  payType: string;
+  payRate: number;
+  payFrequency: string;
+  phone: string;
 };
 
-type CreateData = { name: string; password: string; role: Role; permissions: string[] };
+type CreateData = { name: string; password: string; role: Role; permissions: string[] } & Payroll;
 type UpdateData = {
   name: string;
   role: Role;
   permissions: string[];
   active: boolean;
   password?: string;
-};
+} & Payroll;
 
 // Two role strings share the label "Owner" (admin is the legacy spelling of
 // owner), so the raw key is appended when it differs from the label. That
@@ -55,8 +78,21 @@ export function UsersManager({
   const [role, setRole] = useState<Role>("manager");
   const [perms, setPerms] = useState<Set<string>>(new Set());
   const [active, setActive] = useState(true);
+  const [jobTitle, setJobTitle] = useState("");
+  const [payType, setPayType] = useState<PayType>("monthly");
+  const [payRate, setPayRate] = useState("");
+  const [payFrequency, setPayFrequency] = useState<PayFrequency>("monthly");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const payroll = (): Payroll => ({
+    jobTitle: jobTitle.trim(),
+    payType,
+    payRate: Number(payRate || 0),
+    payFrequency,
+    phone: phone.trim(),
+  });
 
   const defaultsFor = (r: Role) => DEFAULT_AREAS_BY_ROLE[r] ?? [];
 
@@ -85,6 +121,11 @@ export function UsersManager({
     setRole("manager");
     setPerms(new Set(defaultsFor("manager")));
     setActive(true);
+    setJobTitle("");
+    setPayType("monthly");
+    setPayRate("");
+    setPayFrequency("monthly");
+    setPhone("");
     setError(null);
   };
   const startEdit = (u: User) => {
@@ -94,6 +135,15 @@ export function UsersManager({
     setRole((ROLES.includes(u.role as Role) ? u.role : "staff") as Role);
     setPerms(new Set(u.permissions));
     setActive(u.active);
+    setJobTitle(u.jobTitle);
+    // Same narrowing as `role` above: a legacy row holding anything else
+    // falls back to the default rather than rendering an empty dropdown.
+    setPayType((PAY_TYPES.includes(u.payType as PayType) ? u.payType : "monthly") as PayType);
+    setPayRate(u.payRate ? String(u.payRate) : "");
+    setPayFrequency(
+      (PAY_FREQUENCIES.includes(u.payFrequency as PayFrequency) ? u.payFrequency : "monthly") as PayFrequency
+    );
+    setPhone(u.phone);
     setError(null);
   };
   const cancel = () => {
@@ -119,6 +169,12 @@ export function UsersManager({
       const problem = passwordProblem(role, password);
       if (problem) return setError(problem);
     }
+    // The server rejects a negative rate too; this is so the form says so
+    // before a round trip. Blank is fine and means zero — "not tracked".
+    const rate = Number(payRate || 0);
+    if (!Number.isFinite(rate) || rate < 0) {
+      return setError("Pay rate must be a positive number, or blank if they draw no salary.");
+    }
     // A full-access role never stores per-area grants (isAdmin short-circuits
     // can()), so don't carry the previous role's areas across with it — e.g.
     // promoting a telecaller to manager would otherwise file their old leads
@@ -127,7 +183,7 @@ export function UsersManager({
     startTransition(async () => {
       try {
         if (editing === "new") {
-          await onCreate({ name: name.trim(), password, role, permissions });
+          await onCreate({ name: name.trim(), password, role, permissions, ...payroll() });
         } else if (editing) {
           await onUpdate(editing, {
             name: name.trim(),
@@ -137,6 +193,7 @@ export function UsersManager({
             // Validated above against the role's own minimum; a blank field
             // means "keep the current password".
             password: password || undefined,
+            ...payroll(),
           });
         }
         setEditing(null);
@@ -212,6 +269,54 @@ export function UsersManager({
             </Select>
           </Field>
         )}
+      </div>
+
+      {/* Pay and personnel — one row per person since the Employee table was
+          merged in, so this is the only place a salary is set. Left blank for
+          an office login that draws no salary; rate 0 reads as "not tracked"
+          on the Employees screen rather than as ₹0 owed. */}
+      <div className="mt-4 pt-4 border-t border-slate-200">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+          Pay &amp; details
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Job title" hint="What they actually do — a label, not an access level.">
+            <Input
+              value={jobTitle}
+              onChange={(e) => setJobTitle(e.target.value)}
+              placeholder="driver, watchman, supervisor…"
+            />
+          </Field>
+          <Field label="Phone">
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" />
+          </Field>
+          <Field label="Pay type">
+            <Select value={payType} onChange={(e) => setPayType(e.target.value as PayType)}>
+              <option value="monthly">Monthly</option>
+              <option value="daily">Daily</option>
+              <option value="hourly">Hourly</option>
+            </Select>
+          </Field>
+          <Field label="Pay rate (₹)" hint="Leave blank if they draw no salary here.">
+            <Input
+              type="number"
+              min="0"
+              step="1"
+              value={payRate}
+              onChange={(e) => setPayRate(e.target.value)}
+              placeholder="0"
+            />
+          </Field>
+          <Field label="Salary frequency">
+            <Select
+              value={payFrequency}
+              onChange={(e) => setPayFrequency(e.target.value as PayFrequency)}
+            >
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+            </Select>
+          </Field>
+        </div>
       </div>
 
       {isFullAccess(role) ? (
@@ -351,6 +456,7 @@ export function UsersManager({
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-bold text-ink truncate">{u.name}</span>
                   <Pill tone={unrestricted ? "dark" : "slate"}>{roleLabel(u.role)}</Pill>
+                  {u.jobTitle && <Pill tone="slate">{u.jobTitle}</Pill>}
                   {!u.active && <Pill tone="red">disabled</Pill>}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
@@ -361,6 +467,9 @@ export function UsersManager({
                       : `${u.permissions.length} area${u.permissions.length === 1 ? "" : "s"}${
                           u.permissions.includes("revenue") ? " · sees revenue" : " · no revenue"
                         }`}
+                  {u.payRate > 0
+                    ? ` · ₹${u.payRate.toLocaleString("en-IN")} ${u.payType}`
+                    : " · no salary set"}
                 </div>
               </div>
               <button

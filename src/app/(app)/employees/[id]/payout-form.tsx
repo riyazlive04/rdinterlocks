@@ -5,7 +5,7 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { formatINR, formatISODate } from "@/lib/format";
 
 type Sub = {
-  employeeId: string;
+  userId: string;
   date: string;
   periodStart: string;
   periodEnd: string;
@@ -18,14 +18,14 @@ type Sub = {
 };
 
 export function PayoutForm({
-  employeeId,
+  userId,
   defaultBase,
   defaultPeriodStart,
   defaultPeriodEnd,
   defaultAdvanceTotal,
   onSubmit,
 }: {
-  employeeId: string;
+  userId: string;
   defaultBase: number;
   defaultPeriodStart: string;
   defaultPeriodEnd: string;
@@ -53,7 +53,7 @@ export function PayoutForm({
     startTransition(async () => {
       try {
         await onSubmit({
-          employeeId,
+          userId,
           date,
           periodStart,
           periodEnd,

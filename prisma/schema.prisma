@@ -10,6 +10,12 @@ datasource db {
 
 // ─── Auth ──────────────────────────────────────────────────────────────
 
+// One person, one row. `role` is the ACCESS level (what they may open);
+// `jobTitle` is what they actually do ("driver", "watchman") and is only a
+// label. The payroll block was its own `Employee` table until 2026-11-10 —
+// merged because every person who draws a salary here also needs a login, so
+// two tables meant maintaining the same person twice with nothing joining
+// them. See build-docs/features/merge-user-employee.md.
 model User {
   id          String   @id @default(cuid())
   name        String
@@ -18,6 +24,22 @@ model User {
   active      Boolean  @default(true)
   permissions String[] @default([]) // area keys granted (ignored for admin)
   createdAt   DateTime @default(now())
+
+  // Payroll & personnel. Absent for an office login that draws no salary:
+  // payRate 0 is "not tracked", which is why nothing here is required.
+  jobTitle     String? // driver, watchman, supervisor… display only
+  payType      String   @default("monthly") // monthly | daily | hourly
+  payRate      Float    @default(0) // ₹ per period
+  payFrequency String   @default("monthly") // weekly | monthly — settlement cadence
+  phone        String?
+  joinedAt     DateTime @default(now())
+
+  attendance    EmployeeAttendance[]
+  advances      Advance[]
+  payouts       EmployeePayout[]
+  loadingWorks  LoadingWork[]
+  workerPayouts WorkerPayout[]
+  leaves        Leave[]
 
   assignedTasks   Task[]              @relation("TaskAssignee")
   createdTasks    Task[]              @relation("TaskCreator")
@@ -612,24 +634,7 @@ model Loader {
   leaves   Leave[]
 }
 
-model Employee {
-  id           String   @id @default(cuid())
-  name         String
-  role         String   @default("staff") // staff, driver, watchman, etc.
-  payType      String   @default("monthly") // monthly | daily | hourly
-  payRate      Float    @default(0) // ₹ per period
-  payFrequency String   @default("monthly") // weekly | monthly - salary settlement cadence
-  phone        String?
-  joinedAt     DateTime @default(now())
-  active       Boolean  @default(true)
-
-  attendance    EmployeeAttendance[]
-  advances      Advance[]
-  payouts       EmployeePayout[]
-  loadingWorks  LoadingWork[]
-  workerPayouts WorkerPayout[]
-  leaves        Leave[]
-}
+// `Employee` was merged into `User` on 2026-11-10 — see the note on that model.
 
 model Vendor {
   id     String  @id @default(cuid())
@@ -846,8 +851,8 @@ model LoadingWork {
   loader           Loader?    @relation(fields: [loaderId], references: [id])
   operatorId       String?
   operator         Operator?  @relation(fields: [operatorId], references: [id])
-  employeeId       String?
-  employee         Employee?  @relation(fields: [employeeId], references: [id])
+  userId           String?
+  user             User?      @relation(fields: [userId], references: [id])
   brickSizeId      String?
   brickSize        BrickSize? @relation(fields: [brickSizeId], references: [id])
   clientId         String?
@@ -1029,20 +1034,20 @@ model ClientPayment {
 // ─── Employees: attendance + salary + advance ─────────────────────────
 
 model EmployeeAttendance {
-  id         String   @id @default(cuid())
-  date       DateTime
-  employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id])
-  status     String // present | absent | leave | half
+  id     String   @id @default(cuid())
+  date   DateTime
+  userId String
+  user   User     @relation(fields: [userId], references: [id])
+  status String // present | absent | leave | half
 
-  @@unique([date, employeeId])
+  @@unique([date, userId])
 }
 
 model EmployeePayout {
   id              String     @id @default(cuid())
   date            DateTime   @default(now())
-  employeeId      String
-  employee        Employee   @relation(fields: [employeeId], references: [id])
+  userId          String
+  user            User       @relation(fields: [userId], references: [id])
   periodStart     DateTime
   periodEnd       DateTime
   baseAmount      Float
@@ -1069,8 +1074,8 @@ model WorkerPayout {
   mason           Mason?     @relation(fields: [masonId], references: [id])
   loaderId        String?
   loader          Loader?    @relation(fields: [loaderId], references: [id])
-  employeeId      String?
-  employee        Employee?  @relation(fields: [employeeId], references: [id])
+  userId          String?
+  user            User?      @relation(fields: [userId], references: [id])
   earned          Float      @default(0) // earned in the period (snapshot)
   advancesSettled Float      @default(0) // advance deducted in this payout
   netPaid         Float // cash actually handed over
@@ -1094,8 +1099,8 @@ model Leave {
   mason      Mason?    @relation(fields: [masonId], references: [id])
   loaderId   String?
   loader     Loader?   @relation(fields: [loaderId], references: [id])
-  employeeId String?
-  employee   Employee? @relation(fields: [employeeId], references: [id])
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id])
   reason     String?
   createdAt  DateTime  @default(now())
 
@@ -1114,8 +1119,8 @@ model Advance {
   mason       Mason?     @relation(fields: [masonId], references: [id])
   loaderId    String?
   loader      Loader?    @relation(fields: [loaderId], references: [id])
-  employeeId  String?
-  employee    Employee?  @relation(fields: [employeeId], references: [id])
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id])
   amount      Float
   notes       String?
   settled     Boolean    @default(false)

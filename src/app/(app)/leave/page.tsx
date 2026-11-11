@@ -14,10 +14,10 @@ export default async function LeavePage() {
     prisma.operator.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.loader.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.mason.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.leave.findMany({
       where: { date: { gte: since } },
-      include: { operator: true, loader: true, mason: true, employee: true },
+      include: { operator: true, loader: true, mason: true, user: true },
       orderBy: { date: "desc" },
     }),
   ]);
@@ -71,7 +71,7 @@ export default async function LeavePage() {
               <div className="bg-white rounded-2xl border border-slate-900/[.06] divide-y divide-slate-100">
                 {g.rows.map((l) => {
                   const name =
-                    l.operator?.name ?? l.loader?.name ?? l.mason?.name ?? l.employee?.name ?? "-";
+                    l.operator?.name ?? l.loader?.name ?? l.mason?.name ?? l.user?.name ?? "-";
                   return (
                     <div key={l.id} className="flex items-center gap-3 p-3">
                       <div className="flex-1 min-w-0">

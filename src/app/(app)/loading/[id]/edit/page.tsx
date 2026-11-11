@@ -17,7 +17,7 @@ export default async function EditLoadingPage({
     prisma.loadingWork.findUnique({ where: { id } }),
     prisma.loader.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.operator.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.brickSize.findMany({ orderBy: { order: "asc" } }),
   ]);
   if (!work) notFound();
@@ -28,7 +28,7 @@ export default async function EditLoadingPage({
     employees: employees.map((e) => ({ type: "employee" as const, id: e.id, name: e.name })),
   };
   const workerType = (work.workerType as "loader" | "operator" | "employee") ?? "loader";
-  const workerId = work.loaderId ?? work.operatorId ?? work.employeeId ?? "";
+  const workerId = work.loaderId ?? work.operatorId ?? work.userId ?? "";
 
   if (loaders.length + operators.length + employees.length === 0) {
     return (

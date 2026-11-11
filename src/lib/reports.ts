@@ -865,7 +865,7 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         include: {
           loader: true,
           operator: true,
-          employee: true,
+          user: true,
           brickSize: true,
           client: true,
           tipper: true,
@@ -886,7 +886,7 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
             id: w.id,
             cells: {
               loader:
-                (w.loader?.name ?? w.operator?.name ?? w.employee?.name ?? "-") +
+                (w.loader?.name ?? w.operator?.name ?? w.user?.name ?? "-") +
                 (w.phase === "unloading" ? " · unload" : ""),
               client: w.client?.name ?? "(no customer)",
               tipper: w.tipper?.name ?? "",
@@ -933,26 +933,26 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
           }),
           prisma.loadingWork.findMany({
             where: { date: dateRange },
-            include: { loader: true, operator: true, employee: true },
+            include: { loader: true, operator: true, user: true },
           }),
           prisma.masonWork.findMany({ where: { date: dateRange }, include: { mason: true } }),
           prisma.advance.findMany({
             where: { date: dateRange },
-            include: { operator: true, mason: true, loader: true, employee: true },
+            include: { operator: true, mason: true, loader: true, user: true },
           }),
           prisma.employeePayout.findMany({
             where: { date: dateRange },
-            include: { employee: true },
+            include: { user: true },
           }),
           prisma.workerPayout.findMany({
             where: { date: dateRange },
-            include: { operator: true, mason: true, loader: true, employee: true },
+            include: { operator: true, mason: true, loader: true, user: true },
           }),
           prisma.leave.findMany({
             where: { date: dateRange },
-            include: { operator: true, mason: true, loader: true, employee: true },
+            include: { operator: true, mason: true, loader: true, user: true },
           }),
-          prisma.employee.findMany({ where: { active: true } }),
+          prisma.user.findMany({ where: { active: true } }),
         ]);
 
       type Entry = {
@@ -986,9 +986,9 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         })),
         ...loadingWorks.map((w) => ({
           id: `lw-${w.id}`,
-          pid: w.loaderId ?? w.operatorId ?? w.employeeId,
+          pid: w.loaderId ?? w.operatorId ?? w.userId,
           date: w.date,
-          person: w.loader?.name ?? w.operator?.name ?? w.employee?.name ?? "-",
+          person: w.loader?.name ?? w.operator?.name ?? w.user?.name ?? "-",
           role: w.workerType,
           kind: w.phase === "unloading" ? "Unloading" : "Loading",
           status: "Earned",
@@ -1012,9 +1012,9 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         })),
         ...advances.map((a) => ({
           id: `ad-${a.id}`,
-          pid: a.operatorId ?? a.masonId ?? a.loaderId ?? a.employeeId,
+          pid: a.operatorId ?? a.masonId ?? a.loaderId ?? a.userId,
           date: a.date,
-          person: a.operator?.name ?? a.mason?.name ?? a.loader?.name ?? a.employee?.name ?? "-",
+          person: a.operator?.name ?? a.mason?.name ?? a.loader?.name ?? a.user?.name ?? "-",
           role: a.personType,
           kind: "Advance",
           status: a.settled ? "Settled" : "Pending",
@@ -1025,9 +1025,9 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         })),
         ...employeePayouts.map((p) => ({
           id: `ep-${p.id}`,
-          pid: p.employeeId,
+          pid: p.userId,
           date: p.date,
-          person: p.employee.name,
+          person: p.user.name,
           role: "employee",
           kind: "Salary paid",
           status: "Paid",
@@ -1038,9 +1038,9 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         })),
         ...workerPayouts.map((p) => ({
           id: `wp-${p.id}`,
-          pid: p.operatorId ?? p.masonId ?? p.loaderId ?? p.employeeId,
+          pid: p.operatorId ?? p.masonId ?? p.loaderId ?? p.userId,
           date: p.date,
-          person: p.operator?.name ?? p.mason?.name ?? p.loader?.name ?? p.employee?.name ?? "-",
+          person: p.operator?.name ?? p.mason?.name ?? p.loader?.name ?? p.user?.name ?? "-",
           role: p.personType,
           kind: "Salary paid",
           status: "Paid",
@@ -1057,7 +1057,7 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
         1,
         Math.round((filter.to.getTime() - filter.from.getTime()) / 86400000) + 1
       );
-      const leaveCount = (empId: string) => leaves.filter((l) => l.employeeId === empId).length;
+      const leaveCount = (empId: string) => leaves.filter((l) => l.userId === empId).length;
       for (const e of employees) {
         let earned = 0;
         let note = "";
@@ -1076,7 +1076,11 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
             pid: e.id,
             date: filter.to,
             person: e.name,
-            role: e.role,
+            // The job, not the access level. This column used to read
+            // Employee.role, which WAS the job title; after the merge
+            // User.role is "staff"/"manager", so a wages sheet listing six
+            // people as "staff" would have lost the only useful distinction.
+            role: e.jobTitle ?? e.role,
             kind: "Salary",
             status: "Accrued",
             notes: note,
@@ -1091,9 +1095,9 @@ export async function getReportData(filter: ReportFilter): Promise<LedgerData> {
       for (const l of leaves) {
         entries.push({
           id: `lv-${l.id}`,
-          pid: l.operatorId ?? l.loaderId ?? l.masonId ?? l.employeeId,
+          pid: l.operatorId ?? l.loaderId ?? l.masonId ?? l.userId,
           date: l.date,
-          person: l.operator?.name ?? l.loader?.name ?? l.mason?.name ?? l.employee?.name ?? "-",
+          person: l.operator?.name ?? l.loader?.name ?? l.mason?.name ?? l.user?.name ?? "-",
           role: l.personType,
           kind: "Leave",
           status: "Leave",
@@ -1315,20 +1319,20 @@ async function salarySummary(filter: ReportFilter): Promise<LedgerData> {
       }),
       prisma.loadingWork.findMany({
         where: { date: dateRange },
-        include: { loader: true, operator: true, employee: true },
+        include: { loader: true, operator: true, user: true },
       }),
       prisma.masonWork.findMany({ where: { date: dateRange }, include: { mason: true } }),
       prisma.advance.findMany({
         where: { date: dateRange },
-        include: { operator: true, mason: true, loader: true, employee: true },
+        include: { operator: true, mason: true, loader: true, user: true },
       }),
-      prisma.employeePayout.findMany({ where: { date: dateRange }, include: { employee: true } }),
+      prisma.employeePayout.findMany({ where: { date: dateRange }, include: { user: true } }),
       prisma.workerPayout.findMany({
         where: { date: dateRange },
-        include: { operator: true, mason: true, loader: true, employee: true },
+        include: { operator: true, mason: true, loader: true, user: true },
       }),
       prisma.leave.findMany({ where: { date: dateRange } }),
-      prisma.employee.findMany({ where: { active: true } }),
+      prisma.user.findMany({ where: { active: true } }),
     ]);
 
   type Cell = {
@@ -1368,8 +1372,8 @@ async function salarySummary(filter: ReportFilter): Promise<LedgerData> {
   for (const w of loadingWorks) {
     add(
       w.date,
-      w.loaderId ?? w.operatorId ?? w.employeeId,
-      w.loader?.name ?? w.operator?.name ?? w.employee?.name ?? "-",
+      w.loaderId ?? w.operatorId ?? w.userId,
+      w.loader?.name ?? w.operator?.name ?? w.user?.name ?? "-",
       w.workerType,
       "earned",
       w.totalAmount
@@ -1381,21 +1385,21 @@ async function salarySummary(filter: ReportFilter): Promise<LedgerData> {
   for (const a of advances) {
     add(
       a.date,
-      a.operatorId ?? a.masonId ?? a.loaderId ?? a.employeeId,
-      a.operator?.name ?? a.mason?.name ?? a.loader?.name ?? a.employee?.name ?? "-",
+      a.operatorId ?? a.masonId ?? a.loaderId ?? a.userId,
+      a.operator?.name ?? a.mason?.name ?? a.loader?.name ?? a.user?.name ?? "-",
       a.personType,
       "advance",
       a.amount
     );
   }
   for (const p of employeePayouts) {
-    add(p.date, p.employeeId, p.employee.name, "employee", "paid", p.netPaid);
+    add(p.date, p.userId, p.user.name, "employee", "paid", p.netPaid);
   }
   for (const p of workerPayouts) {
     add(
       p.date,
-      p.operatorId ?? p.masonId ?? p.loaderId ?? p.employeeId,
-      p.operator?.name ?? p.mason?.name ?? p.loader?.name ?? p.employee?.name ?? "-",
+      p.operatorId ?? p.masonId ?? p.loaderId ?? p.userId,
+      p.operator?.name ?? p.mason?.name ?? p.loader?.name ?? p.user?.name ?? "-",
       p.personType,
       "paid",
       p.netPaid
@@ -1426,19 +1430,21 @@ async function salarySummary(filter: ReportFilter): Promise<LedgerData> {
     for (const b of bucketsInRange) {
       const days = dayCount(b.start, b.end);
       const lv = leaves.filter(
-        (l) => l.employeeId === e.id && l.date >= b.start && l.date <= b.end
+        (l) => l.userId === e.id && l.date >= b.start && l.date <= b.end
       ).length;
       let earned = 0;
       if (e.payType === "monthly") earned = (e.payRate / 30) * days;
       else if (e.payType === "daily") earned = e.payRate * Math.max(0, days - lv);
-      if (earned > 0) add(b.start, e.id, e.name, e.role, "earned", Math.round(earned));
-      if (lv > 0) add(b.start, e.id, e.name, e.role, "leave", lv);
+      // jobTitle, not role — see the note on the accrued-salary entry above.
+      const job = e.jobTitle ?? e.role;
+      if (earned > 0) add(b.start, e.id, e.name, job, "earned", Math.round(earned));
+      if (lv > 0) add(b.start, e.id, e.name, job, "leave", lv);
     }
   }
 
   // Leaves for non-employee workers, so the sheet shows who was off.
   for (const l of leaves) {
-    if (l.employeeId) continue;
+    if (l.userId) continue;
     const pid = l.operatorId ?? l.masonId ?? l.loaderId;
     if (!pid) continue;
     const bucket = bucketOf(l.date);
@@ -1545,7 +1551,7 @@ export async function getSummaryData(from: Date, to: Date): Promise<SummaryData>
     prisma.tipperLoad.findMany({ where: { date: dateRange }, include: { tipper: true } }),
     prisma.employeePayout.findMany({
       where: { date: dateRange },
-      include: { employee: true },
+      include: { user: true },
     }),
   ]);
 
@@ -1591,7 +1597,7 @@ export async function getSummaryData(from: Date, to: Date): Promise<SummaryData>
   }));
 
   // Staff payment status
-  const employees = await prisma.employee.findMany({ where: { active: true } });
+  const employees = await prisma.user.findMany({ where: { active: true } });
   let salary = 0;
   for (const e of employees) {
     if (e.payType === "monthly") salary += e.payRate;
