@@ -16,3 +16,16 @@ prisma/*.db-journal
 prisma/pending/*-backup-*.json
 .DS_Store
 tsconfig.tsbuildinfo
+
+# Credential material — nothing with a private key or shared secret ever
+# belongs in the history. .env is already ignored above; these catch the
+# usual sidecar files (cert exports, key dumps, Razorpay webhook samples
+# saved locally during integration work).
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+secrets.*
+auth-tokens.*

@@ -343,6 +343,27 @@ const TC_LI05 = tc("TC-LI-05", "A Meta-shaped lead payload normalizes without lo
   ok("missingFields is reported, not fatal", Array.isArray(r.missingFields));
 });
 
+const TC_LI06 = tc(
+  "TC-LI-06",
+  "A top-level `extra` object is flattened, not nested — Aura's skipped-reason signal",
+  () => {
+    const r = normalizeLeadPayload({
+      callId: "c-skipped-1",
+      contactKey: "k-1",
+      extra: { transcriptionSkippedReason: "rd_quota_exhausted" },
+    });
+    eq(
+      "skipped-reason is a flat key on extra",
+      r.extra.transcriptionSkippedReason,
+      "rd_quota_exhausted"
+    );
+    ok(
+      "not double-nested under extra.extra",
+      !(r.extra as Record<string, unknown>).extra
+    );
+  }
+);
+
 run("OFFLINE FLOW SUITE (features 1-5, no database required)", [
   TC_Q01,
   TC_Q02,
@@ -361,4 +382,5 @@ run("OFFLINE FLOW SUITE (features 1-5, no database required)", [
   TC_LI03,
   TC_LI04,
   TC_LI05,
+  TC_LI06,
 ]);

@@ -312,6 +312,21 @@ function flattenEnvelope(body: Record<string, unknown>): Record<string, unknown>
 export function normalizeLeadPayload(body: Record<string, unknown>): NormalizeResult {
   const flat = flattenEnvelope(body);
 
+  // A top-level `extra` object is Aura's channel for additive hints the
+  // schema doesn't model yet — e.g. `transcriptionSkippedReason` on a call
+  // where Aura chose not to transcribe. Merge its keys straight into our
+  // outbound `extra` so they end up at `lead.extra.transcriptionSkippedReason`,
+  // not nested as `lead.extra.extra.transcriptionSkippedReason`. The field
+  // itself is removed from `flat` so it doesn't also appear as an unknown
+  // leaf under the fallback branch below.
+  const inboundExtra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) {
+    if (squash(k) === "extra" && v && typeof v === "object" && !Array.isArray(v)) {
+      Object.assign(inboundExtra, v as Record<string, unknown>);
+      delete flat[k];
+    }
+  }
+
   // Index the payload by squashed key so lookup is spelling-insensitive.
   const byKey = new Map<string, { originalKey: string; value: unknown }>();
   for (const [k, v] of Object.entries(flat)) {
@@ -340,7 +355,7 @@ export function normalizeLeadPayload(body: Record<string, unknown>): NormalizeRe
   };
 
   const warnings: string[] = [];
-  const extra: Record<string, unknown> = {};
+  const extra: Record<string, unknown> = { ...inboundExtra };
 
   const rawFollowUp = pick("followUpDate");
   const followUpDate = coerceDate(rawFollowUp);

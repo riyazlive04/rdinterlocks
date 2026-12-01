@@ -1747,3 +1747,79 @@ model ArchiveBatch {
 
   @@index([createdAt])
 }
+
+// ─── Transcription credits (Aura / Auratel integration) ───────────────
+//
+// Aura transcribes RD's call recordings and debits this prepaid balance by
+// the actual seconds it processed. RD is the only source of truth: Aura
+// pre-checks via GET /api/v1/transcription/quota and reports after via
+// POST /api/v1/transcription/usage. See build-docs/features/transcription-credits.md.
+//
+// Balance is NOT cached — it is SUM(paise) over the ledger. A cached
+// column would drift the moment an admin writes a manual adjustment, and
+// the table is small (a few rows per day) so the sum is cheap.
+
+model TranscriptionRate {
+  id           String   @id @default(cuid())
+  paisePerHour Int // 3500 for ₹35.00/hour. Paise, not float, to avoid drift.
+  effectiveAt  DateTime @default(now())
+  note         String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  ledgerUses CreditLedger[]
+
+  @@index([effectiveAt])
+}
+
+// Signed paise ledger. The sum across all rows is the current balance.
+//
+// kind       meaning                            paise sign
+// ─────────────────────────────────────────────────────────
+// topup      admin recorded a payment           positive
+// usage      Aura reported transcribed seconds  negative
+// adjustment admin correction (either sign)     signed
+// refund     reversal of a topup                negative
+//
+// `callId` is UNIQUE on usage rows so a retried POST from Aura is idempotent.
+// `externalRef` is UNIQUE and holds a provider payment id (Razorpay
+// `pay_…`) on online topups, so the Razorpay callback and its webhook
+// can't both write the same credit twice. Nothing else sets either.
+model CreditLedger {
+  id          String             @id @default(cuid())
+  kind        String // topup | usage | adjustment | refund
+  paise       Int // signed
+  seconds     Int? // usage rows only
+  callId      String?            @unique // usage rows only; dedup key
+  externalRef String?            @unique // e.g. Razorpay payment id, for online topups
+  rateId      String? // rate row applied to a usage row
+  rate        TranscriptionRate? @relation(fields: [rateId], references: [id])
+  note        String?
+  createdById String?
+  createdAt   DateTime           @default(now())
+
+  @@index([kind, createdAt])
+  @@index([createdAt])
+}
+
+// One row per request to /api/v1/transcription/*. Mirrors LeadImport:
+// gives a DB trail for rejections (bad JSON, auth failures, rate limits)
+// that produce no ledger row. Successful usage writes are the ledger row
+// itself — we still log them here so a single table answers "what did
+// Aura send and when".
+model TranscriptionAudit {
+  id          String   @id @default(cuid())
+  kind        String // quota | usage
+  outcome     String // ok | rejected | unauthorized | throttled | error | idempotent
+  statusCode  Int
+  apiKeyLabel String   @default("")
+  requestId   String
+  callId      String? // set on usage requests when the body carried one
+  message     String   @default("")
+  payload     Json? // only on rejected / error — the body we refused
+  receivedAt  DateTime @default(now())
+
+  @@index([receivedAt])
+  @@index([kind, receivedAt])
+  @@index([callId])
+}

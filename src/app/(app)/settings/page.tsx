@@ -72,6 +72,12 @@ const sections: Array<{
         sub: "Review gate, auto-drafted quotations, lead assignment, quote expiry",
         icon: "Clock",
       },
+      {
+        href: "/credits",
+        label: "Transcription credits",
+        sub: "Prepaid balance Aura draws from, rate per hour, ledger",
+        icon: "Tag",
+      },
     ],
   },
   {

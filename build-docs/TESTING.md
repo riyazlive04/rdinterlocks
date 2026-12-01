@@ -260,3 +260,13 @@ explicitly by id and says why.
 - **Concurrency is tested only where it is claimed.** Double approval and
   overlapping cron ticks are covered; stock allocation is explicitly advisory
   and not a lock, so no test pretends otherwise.
+
+### Transcription rate set by Auratel (2026-11-12)
+- New DB-backed cases AURA-RATE-01…07 in `scripts/e2e/run-aura-webhook.ts`: signed rate stored and active; wrong signature → 400 and no row; non-integer, zero or over-cap → 400; `at` outside ±5 min or missing → 400; same price re-posted → idempotent; older `at` → 409 `stale_rate`, rate unchanged; secret unset → 503.
+- **Not run yet:** `test:db` needs a local Postgres. Typecheck, lint and `test:unit` (247/247) pass.
+- Live, non-writing checks through the sandbox tunnel: unsigned → 400 `bad_signature`; signed `paisePerHour:0` → 400; signed stale `at` → 400.
+
+## Top-up popup (2026-11-12)
+
+- `CRED-POPUP-01` (paid/cancelled mapping, bad amount dropped) and `CRED-POPUP-02` (wrong/lookalike origin, no config, wrong source, non-object, `paymentId` injection, unknown status → ignored) in `run-credits.ts`. `test:unit` all pass; typecheck + lint clean.
+- Not automated (no DOM test tooling): opening the popup, blocked-popup fallback, refresh on close. Manual browser check pending with the owner.

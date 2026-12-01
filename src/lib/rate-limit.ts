@@ -103,5 +103,14 @@ export const LEAD_IMPORT_LIMITS = {
   authFailuresPer15Min: () => envInt("LEADS_AUTH_FAILURES_PER_15_MIN", 10),
 };
 
+// Aura's /transcription/* endpoints. Burstier than leads — Aura may run
+// quota+usage pairs back-to-back while draining a backlog — so the per-key
+// limit is higher. Same auth-failure guard as leads.
+export const TRANSCRIPTION_LIMITS = {
+  perKeyPerMinute: () => envInt("TRANSCRIPTION_RATE_LIMIT_PER_MINUTE", 240),
+  perIpPerMinute: () => envInt("TRANSCRIPTION_RATE_LIMIT_IP_PER_MINUTE", 300),
+  authFailuresPer15Min: () => envInt("TRANSCRIPTION_AUTH_FAILURES_PER_15_MIN", 10),
+};
+
 export const MINUTE_MS = 60_000;
 export const FIFTEEN_MIN_MS = 15 * 60_000;

@@ -8,6 +8,52 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### Transcription credits (Aura integration, RD side) — 2026-11-11
+
+Prepaid balance Aura draws from to transcribe RD's calls. ₹35/hour, billed
+per second via `ceil(seconds × paisePerHour / 3600)`. RD is the only source
+of truth; Aura pre-checks `/quota` and reports after via `/usage`.
+
+- `TranscriptionRate` + `CreditLedger` + `TranscriptionAudit` added
+  (schema is additive). `CreditLedger.externalRef` is `@unique` so the
+  Razorpay callback and its webhook can't double-credit a payment.
+- `GET  /api/v1/transcription/quota` — balance, seconds remaining, `allowed`.
+- `POST /api/v1/transcription/usage` — one negative-paise row, idempotent on `callId`.
+- Both endpoints: per-IP + per-key rate limits, auth-failure brute-force
+  guard, audit row per request (bodies kept only on rejects/errors).
+- Online top-ups route through **Auratel's** Razorpay account, not RD's
+  (RD holds no merchant account). `/credits` posts to `/credits/pay`,
+  which server-side signs a 10-minute intent over the amount and 303s
+  the admin to `AURA_PAYMENT_URL` with `?rupees&exp&sig`. Auratel
+  verifies the intent, captures via Razorpay, posts an HMAC-SHA256-signed
+  credit to `/api/v1/payments/aura/credit`, which writes a `topup` with
+  `externalRef = <razorpayPaymentId>`. Shared secret is
+  `AURA_PAYMENT_WEBHOOK_SECRET` — deliberately separate from
+  `INTEGRATION_API_KEYS` so a leaked lead-ingest key can't credit the
+  balance. Idempotent via the unique `externalRef` index.
+- `/credits` admin page: balance tile, rate editor, Aura pay form (shown
+  when `AURA_PAYMENT_URL` is set) with an offline-record fallback, 50-row
+  ledger. Return handshake: `?paymentId=` triggers a success banner if
+  the ledger row has landed, otherwise a "crediting…" banner with a
+  `<meta refresh>` every 3s. Admin-only via `requireAdmin()`.
+- `scripts/e2e/run-aura-webhook.ts` (in `test:db`): six DB-backed cases
+  — happy path, bad signature, missing fields, replay idempotency,
+  unconfigured secret — exercising the real handler against a local DB.
+- `src/lib/leads-import.ts`: a top-level `extra` object in `/leads/import`
+  is now **flattened** into `lead.extra`, not nested — so Aura's
+  `transcriptionSkippedReason` hint lands at the expected path.
+- Auth reuses `INTEGRATION_API_KEYS` with a new `aura-prod:` label.
+- 23 unit tests for the paise/rupee math and Razorpay signature
+  verifiers (`run-credits.ts`), plus `TC-LI-06` pinning the `extra` flattening.
+- Spec: `build-docs/features/transcription-credits.md`. Aura handoff:
+  `build-docs/aura-agent-prompt.md`.
+
+Open: `db push` of the three new tables + `externalRef` against the live
+DB (not run yet — schema push needs owner confirmation per `MEMORY.md`);
+Razorpay keys (`RAZORPAY_KEY_ID`/`SECRET`/`WEBHOOK_SECRET`) must be set
+for online top-ups; the dev server must be restarted so the regenerated
+Prisma client loads at runtime.
+
 ### Team merge: `Employee` folded into `User` — 2026-11-10
 One person is one row. `User` gained `jobTitle`, `payType`, `payRate`,
 `payFrequency`, `phone`, `joinedAt`; the `Employee` model is gone and the six
