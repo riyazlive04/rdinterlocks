@@ -10,7 +10,7 @@ import {
   checkDeliveryAgainstAllocation,
   type AllocatableOrder,
 } from "@/lib/allocation";
-import { applyStockDeltas, recomputeOrderStatus, stockDeltasFor } from "@/lib/delivery-sync";
+import { applyStockDeltas, readyBatchWhere, recomputeOrderStatus, stockDeltasFor } from "@/lib/delivery-sync";
 import { CLOSED_ORDER_STATUSES } from "@/lib/order-status";
 
 // ─── Clients ──────────────────────────────────────────────────────────
@@ -366,6 +366,7 @@ async function assertAllocationAllows(
   });
   if (!settings?.stockAllocationEnforced) return null;
 
+  const ready = await readyBatchWhere();
   const [queue, readyStock, sizes] = await Promise.all([
     // The same queue the supervisor sees on /fulfilment: payment approved and
     // still live. An order outside it is not competing for this pool.
@@ -382,7 +383,7 @@ async function assertAllocationAllows(
     }),
     prisma.stockBatch.groupBy({
       by: ["brickSizeId"],
-      where: { stage: "ready", remaining: { gt: 0 } },
+      where: { ...ready, remaining: { gt: 0 } },
       _sum: { remaining: true },
     }),
     prisma.brickSize.findMany({ select: { id: true, label: true } }),
@@ -677,6 +678,7 @@ export async function deleteDelivery(id: string) {
 // Set an order's status by hand — the register's Upcoming / Active / Completed
 // chips. Deliveries still win: recording one recomputes the status.
 export async function setOrderStatus(orderId: string, status: string) {
+  await requireArea("sales");
   const allowed = ["upcoming", "active", "completed", "cancelled"];
   if (!allowed.includes(status)) throw new Error("Unknown status");
   const order = await prisma.order.update({

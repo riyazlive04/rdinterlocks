@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { readyBatchWhere } from "@/lib/delivery-sync";
 import { requireArea } from "@/lib/auth";
 import { can } from "@/lib/access";
 import { isFullAccess } from "@/lib/roles";
@@ -43,6 +44,7 @@ export default async function FulfilmentPage() {
   const canRevenue = can(session, "revenue");
   const canOverride = isFullAccess(session.role);
 
+  const ready = await readyBatchWhere();
   const [orders, readyStock, brickSizes] = await Promise.all([
     prisma.order.findMany({
       where: {
@@ -65,7 +67,7 @@ export default async function FulfilmentPage() {
     }),
     prisma.stockBatch.groupBy({
       by: ["brickSizeId"],
-      where: { stage: "ready", remaining: { gt: 0 } },
+      where: { ...ready, remaining: { gt: 0 } },
       _sum: { remaining: true },
     }),
     prisma.brickSize.findMany({ orderBy: { order: "asc" }, select: { id: true, label: true } }),

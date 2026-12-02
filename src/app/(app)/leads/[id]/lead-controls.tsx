@@ -100,10 +100,12 @@ export function LeadStatusActions({
   id,
   status,
   converted,
+  canDelete,
 }: {
   id: string;
   status: string;
   converted: boolean;
+  canDelete: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -138,7 +140,7 @@ export function LeadStatusActions({
           Reopen lead
         </button>
       )}
-      <button
+      {canDelete && <button
         type="button"
         disabled={isPending}
         onClick={() => {
@@ -155,7 +157,7 @@ export function LeadStatusActions({
         className="text-[12px] font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
       >
         Delete
-      </button>
+      </button>}
     </div>
   );
 }

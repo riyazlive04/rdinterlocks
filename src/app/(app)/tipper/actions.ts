@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireArea } from "@/lib/auth";
+import { nextBatchCode } from "@/lib/delivery-sync";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -29,14 +30,8 @@ type Input = z.infer<typeof schema>;
 
 // Return batches are numbered R-001, R-002… so they never collide with the
 // production series (B-001…).
-async function nextReturnCode() {
-  const last = await prisma.stockBatch.findFirst({
-    orderBy: { code: "desc" },
-    where: { code: { startsWith: "R-" } },
-    select: { code: true },
-  });
-  const n = last ? parseInt(last.code.replace("R-", ""), 10) || 0 : 0;
-  return `R-${String(n + 1).padStart(3, "0")}`;
+function nextReturnCode() {
+  return nextBatchCode("R");
 }
 
 // Returned bricks are already cured, so the batch is created as READY and

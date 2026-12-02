@@ -51,6 +51,8 @@ export async function deleteCashEntry(id: string) {
       clientPayment: true,
       employeePayout: true,
       workerPayout: true,
+      vendorPayment: true,
+      loadingCharge: true,
     },
   });
   if (!entry) return;
@@ -63,6 +65,8 @@ export async function deleteCashEntry(id: string) {
     if (entry.clientPayment) await tx.clientPayment.delete({ where: { id: entry.clientPayment.id } });
     if (entry.employeePayout) await tx.employeePayout.delete({ where: { id: entry.employeePayout.id } });
     if (entry.workerPayout) await tx.workerPayout.delete({ where: { id: entry.workerPayout.id } });
+    if (entry.vendorPayment) await tx.vendorPayment.delete({ where: { id: entry.vendorPayment.id } });
+    if (entry.loadingCharge) await tx.loadingCharge.delete({ where: { id: entry.loadingCharge.id } });
     await tx.cashEntry.delete({ where: { id } });
   });
 
@@ -73,5 +77,7 @@ export async function deleteCashEntry(id: string) {
   revalidatePath("/payroll");
   revalidatePath("/expense");
   revalidatePath("/tipper");
+  revalidatePath("/avm");
+  revalidatePath("/loading");
   revalidatePath("/employees");
 }

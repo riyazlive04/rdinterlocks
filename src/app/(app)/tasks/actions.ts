@@ -396,7 +396,7 @@ export async function deleteTaskComment(commentId: string) {
 /**
  * Attach a file.
  *
- * Takes FormData rather than a serialised payload, because a 5 MB photo
+ * Takes FormData rather than a serialised payload, because a 4 MB photo
  * base64'd into a server-action argument is a third bigger and has to be held
  * in memory as a string on both sides.
  *

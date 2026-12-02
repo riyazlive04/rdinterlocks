@@ -457,6 +457,25 @@ const TC_DBQ06 = tc(
       convertError
     );
     eq("still one order", await prisma.order.count(), ordersBefore);
+
+    // ─── A later (balance) payment books onto the same order ─────────
+    // It used to re-run the conversion, which throws once an order exists,
+    // so the money could never be approved into the cashbook.
+    await prisma.order.update({ where: { id: order.id }, data: { fulfilmentStage: "in_production" } });
+    const balanceId = await recordQuotationPayment(quotation.id, { amount: 500, method: "cash" }, approver.id);
+    const balance = await approveQuotationPayment(balanceId, approver.id);
+    eq("the balance payment lands on the same order", balance.orderId, order.id);
+    eq("no extra order for the balance payment", await prisma.order.count(), ordersBefore);
+    eq(
+      "two cashbook payments on the order",
+      await prisma.clientPayment.count({ where: { orderId: order.id } }),
+      2
+    );
+    eq(
+      "the supervisor's queue stage is not reset",
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).fulfilmentStage,
+      "in_production"
+    );
   }
 );
 

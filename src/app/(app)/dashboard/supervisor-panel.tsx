@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Session } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { readyBatchWhere } from "@/lib/delivery-sync";
 import { Card, PageHeader, Pill, StatCard } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatLongDate, startOfDay, endOfDay } from "@/lib/format";
@@ -38,6 +39,7 @@ export default async function SupervisorPanel({ session }: { session: Session })
   const today = startOfDay();
   const todayEnd = endOfDay();
 
+  const ready = await readyBatchWhere();
   const [orders, readyStock, brickSizes, todayEntries, todayTotals, myTasks] = await Promise.all([
     prisma.order.findMany({
       // Same entry condition as /fulfilment: payment approved, still live.
@@ -56,7 +58,7 @@ export default async function SupervisorPanel({ session }: { session: Session })
     }),
     prisma.stockBatch.groupBy({
       by: ["brickSizeId"],
-      where: { stage: "ready", remaining: { gt: 0 } },
+      where: { ...ready, remaining: { gt: 0 } },
       _sum: { remaining: true },
     }),
     prisma.brickSize.findMany({ orderBy: { order: "asc" }, select: { id: true, label: true } }),

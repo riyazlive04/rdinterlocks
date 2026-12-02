@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireArea } from "@/lib/auth";
+import { isFullAccess } from "@/lib/roles";
 import { can } from "@/lib/access";
 import { Avatar, Card, PageHeader, Pill } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -440,7 +441,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       </div>
 
       <div className="mt-4">
-        <LeadStatusActions id={lead.id} status={lead.status} converted={locked} />
+        <LeadStatusActions id={lead.id} status={lead.status} converted={locked} canDelete={isFullAccess(session.role)} />
       </div>
     </>
   );

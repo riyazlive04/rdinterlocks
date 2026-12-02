@@ -21,19 +21,21 @@ function keyMatches(presented: string, expected: string): boolean {
 }
 
 /**
- * True only when the caller presented the configured CRON_API_KEY, as either
+ * True only when the caller presented CRON_SECRET or CRON_API_KEY, as either
  * `Authorization: Bearer <key>` or `X-API-Key: <key>`.
  *
- * Fails CLOSED when CRON_API_KEY is unset: an unconfigured deployment refuses
+ * Fails CLOSED when both are unset: an unconfigured deployment refuses
  * every scheduled call rather than running them unauthenticated. That is the
  * safe direction — a 401 in the scheduler's log is visible, an open automation
  * endpoint is not.
  */
 export function authenticateCron(headers: Headers): boolean {
-  const expected = process.env.CRON_API_KEY;
-  if (!expected) return false; // fail closed — no key configured, no automation
+  // CRON_SECRET is what Vercel Cron sends as `Bearer`; CRON_API_KEY is what
+  // scripts/run-*.mjs send. Either one, each compared constant-time.
+  const expected = [process.env.CRON_SECRET, process.env.CRON_API_KEY].filter((k): k is string => !!k);
+  if (expected.length === 0) return false; // fail closed — no key configured, no automation
   const auth = headers.get("authorization")?.trim();
   const presented = auth ? auth.replace(/^Bearer\s+/i, "").trim() : headers.get("x-api-key")?.trim();
   if (!presented) return false;
-  return keyMatches(presented, expected);
+  return expected.map((k) => keyMatches(presented, k)).includes(true);
 }

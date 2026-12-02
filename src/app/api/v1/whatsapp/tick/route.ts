@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID, createHash, timingSafeEqual } from "crypto";
+import { randomUUID } from "crypto";
+import { authenticateCron } from "@/lib/cron-auth";
 import { prisma } from "@/lib/db";
 import { sendWaMessage } from "@/lib/whatsapp-send";
 
@@ -27,34 +28,19 @@ const STALE_CLAIM_MS = 10 * 60 * 1000;
 const REFUSED_BACKOFF_MS = 60 * 60 * 1000; // e.g. template not yet approved
 const FAILED_BACKOFF_MS = 30 * 60 * 1000; // e.g. transient Graph API error
 
-function keyMatches(presented: string, expected: string): boolean {
-  const a = createHash("sha256").update(presented).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
-
-function authenticate(headers: Headers): boolean {
-  const expected = process.env.CRON_API_KEY;
-  if (!expected) return false; // fail closed — no key configured, no sends
-  const auth = headers.get("authorization")?.trim();
-  const presented = auth ? auth.replace(/^Bearer\s+/i, "").trim() : headers.get("x-api-key")?.trim();
-  if (!presented) return false;
-  return keyMatches(presented, expected);
-}
-
 /**
  * Vercel Cron invokes its target with GET, not POST — a cron entry pointed at
  * a POST-only route just collects 405s on a schedule, with nothing in the app
  * to show that nurturing never ran. Both verbs land on the same handler and
  * the same CRON_API_KEY check; Vercel sends the key as
- * `Authorization: Bearer …`, which authenticate() already accepts.
+ * `Authorization: Bearer $CRON_SECRET`, which authenticateCron() accepts.
  */
 export async function GET(req: NextRequest) {
   return POST(req);
 }
 
 export async function POST(req: NextRequest) {
-  if (!authenticate(req.headers)) {
+  if (!authenticateCron(req.headers)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

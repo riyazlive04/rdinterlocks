@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { verifyLogin, signSession, sessionCookieOptions, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 // Classic form-POST login. Setting the session cookie directly on a redirect
 // response here is the most reliable path in every browser — unlike a Server
@@ -15,6 +18,15 @@ export async function POST(req: Request) {
   // verifyLogin's password-only path and match against every active user.
   if (!name || !password) {
     return NextResponse.redirect(new URL("/login?error=missing", req.url), 303);
+  }
+
+  // Staff passwords can be 4 characters and login names are first names, so an
+  // unthrottled form is a 10k-guess brute force. Per IP and per name.
+  // shortcut: per-instance memory (see rate-limit.ts), move to a shared store if abused.
+  const ipOk = rateLimit(`login:ip:${clientIp(req.headers)}`, 30, LOGIN_WINDOW_MS).ok;
+  const nameOk = rateLimit(`login:name:${name.toLowerCase()}`, 10, LOGIN_WINDOW_MS).ok;
+  if (!ipOk || !nameOk) {
+    return NextResponse.redirect(new URL("/login?error=locked", req.url), 303);
   }
 
   const session = await verifyLogin(name, password);

@@ -12,11 +12,14 @@ start of every session. Update whenever a decision is made.
   directory. Always run `prisma migrate diff --from-schema-datasource
   --to-schema-datamodel --script` first and read the SQL; a push that would
   `DROP` anything needs explicit confirmation.
-- **Deployment target is local now, a VPS later — not Vercel**, despite
-  `vercel.json` existing. Scheduled work therefore cannot rely on Vercel Cron:
-  jobs are HTTP endpoints plus a thin invoker script under `scripts/`, wired
-  to an npm script (`cron:tick`, `cron:sweep`) and driven by Task Scheduler or
-  a VPS crontab.
+- **Deployment target: Vercel** (owner, 2026-12-01; reverses the earlier
+  "local now, VPS later"). Production is `https://rdinterlocks-cyan.vercel.app`,
+  the project's stable production alias; never a per-deploy preview URL
+  (Aura's popup and webhook target this exact origin). Open: Vercel Cron
+  needs Pro for the `*/15` tick and calls with `CRON_SECRET`, not
+  `CRON_API_KEY`; `/api/v1/cron/sweep` isn't in `vercel.json`; Vercel caps
+  request bodies at 4.5MB (task attachments allow 5MB). Jobs stay HTTP
+  endpoints, so an external scheduler can still drive them.
 - **`DIRECT_URL` is the dangerous one.** The e2e suites all guard on
   `DATABASE_URL`, but `prisma db push` / `migrate` connect through
   `directUrl`, and `.env` points `DIRECT_URL` at live Supabase. Overriding
@@ -81,6 +84,14 @@ start of every session. Update whenever a decision is made.
 | **No RBI/payment-aggregator concern** for Aura collecting RD's top-ups (2026-11-13) | Owner: RD is Sirah's client and Sirah builds and runs both RD's app and Auratel, so this is RD paying its own vendor for a service. |
 | **Top-up invoices are issued through Sirah OS** (2026-11-13) | Owner's decision. The integration issues none today. Owner will supply the Sirah OS prompt; until it ships, no live top-up should be taken without an invoice path. |
 | `deleteUser` now counts **payroll history** too | `Advance.userId`, `Leave.userId`, `WorkerPayout.userId` and `LoadingWork.userId` are nullable, so the referential action is SetNull: deleting somebody with an unsettled advance would not fail, it would quietly detach the money from the person who owes it. TM-06 proves the danger by showing the database itself permits it. |
+
+- **Server time zone is forced to IST** in `src/instrumentation.ts` (2026-12-02).
+  All date boundaries use the local clock; Vercel is UTC and reserves `TZ`.
+- **Ready stock = batch age > curingDays, or a return** (`readyBatchWhere`,
+  2026-12-02). `StockBatch.stage` is not advanced by anything; don't read it.
+- **New deployment on a second GitHub account shares the live Supabase DB**
+  (owner, 2026-12-02). Both deployments' crons hit the same data; the tick's
+  claim guard and the sweep's idempotency make that safe.
 
 ## Conventions
 

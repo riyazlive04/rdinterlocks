@@ -50,8 +50,12 @@ export default async function LoginPage({
               required
             />
             {error && (
-              <div className="text-xs text-red-600 text-center">
-                {error === "invalid" ? "Incorrect username or password" : "Please enter your password"}
+              <div role="alert" className="text-xs text-red-600 text-center">
+                {error === "invalid"
+                  ? "Incorrect username or password"
+                  : error === "locked"
+                    ? "Too many attempts. Wait 15 minutes and try again."
+                    : "Please enter your password"}
               </div>
             )}
             <button

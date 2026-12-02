@@ -27,6 +27,7 @@ import {
   checkDeliveryAgainstAllocation,
   type AllocatableOrder,
 } from "@/lib/allocation";
+import { readyBatchWhere } from "@/lib/delivery-sync";
 
 const url = process.env.DATABASE_URL ?? "";
 const isLocal = /@(localhost|127\.0\.0\.1|host\.docker\.internal)[:/]/.test(url);
@@ -383,8 +384,8 @@ const enforcement = tc("ALLOC-08", "the flag turns the warning into a refusal", 
       brickSizeId: size.id,
       count: 6000,
       remaining: 6000,
-      stage: "ready",
       source: "production",
+      producedAt: new Date(Date.now() - 60 * 86400000), // long cured
     },
   });
 
@@ -401,7 +402,7 @@ const enforcement = tc("ALLOC-08", "the flag turns the warning into a refusal", 
   });
   const readyStock = await prisma.stockBatch.groupBy({
     by: ["brickSizeId"],
-    where: { stage: "ready", remaining: { gt: 0 } },
+    where: { ...(await readyBatchWhere()), remaining: { gt: 0 } },
     _sum: { remaining: true },
   });
   const orders: AllocatableOrder[] = queue.map((o) => ({

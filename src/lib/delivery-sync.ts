@@ -26,19 +26,35 @@ export function stockDeltasFor(
   return map;
 }
 
+// Next batch code in a series ("B" production, "R" returns): B-001 … B-999,
+// B-1000. Max taken numerically; a text sort puts "B-999" above "B-1000" and
+// would hand out B-1000 again, failing the unique index on every entry.
+export async function nextBatchCode(prefix: "B" | "R"): Promise<string> {
+  const pattern = `^${prefix}-[0-9]+$`;
+  const [row] = await prisma.$queryRaw<{ n: number }[]>`
+    SELECT COALESCE(MAX(CAST(SUBSTRING(code FROM 3) AS INTEGER)), 0)::int AS n
+    FROM "StockBatch" WHERE code ~ ${pattern}`;
+  return `${prefix}-${String((row?.n ?? 0) + 1).padStart(3, "0")}`;
+}
+
+// Which batches are sellable "ready" stock. One rule for every screen and for
+// the allocation guard, matching stageForAge (lib/stock.ts): a batch is ready
+// once its age in whole days exceeds curingDays; returned bricks are ready at
+// once. Derived from age, never from StockBatch.stage, which nothing advances.
+export async function readyBatchWhere(now: Date = new Date()) {
+  const settings = await prisma.settings.findUnique({ where: { id: "default" }, select: { curingDays: true } });
+  const curingDays = settings?.curingDays ?? 10;
+  const cutoff = new Date(now.getTime() - (curingDays + 1) * 86400000);
+  return { OR: [{ source: "return" }, { producedAt: { lte: cutoff } }] };
+}
+
 // Apply a signed delta to a brick size's ready stock. delta < 0 draws down
 // FIFO (last batch may go negative); delta > 0 restores onto the oldest ready
 // batch. Either way the size's ready total changes by exactly `delta`.
 async function adjustReadyStock(brickSizeId: string, delta: number) {
   if (!delta) return;
-  const settings = await prisma.settings.findUnique({ where: { id: "default" } });
-  const curingDays = settings?.curingDays ?? 10;
-  const readyCutoff = new Date(Date.now() - curingDays * 86400000);
   let batches = await prisma.stockBatch.findMany({
-    where: {
-      brickSizeId,
-      OR: [{ source: "return" }, { producedAt: { lte: readyCutoff } }],
-    },
+    where: { brickSizeId, ...(await readyBatchWhere()) },
     orderBy: { producedAt: "asc" },
   });
   // Nothing "ready" yet for this size — fall back to any batch so the total
@@ -55,7 +71,7 @@ async function adjustReadyStock(brickSizeId: string, delta: number) {
     const oldest = batches[0];
     await prisma.stockBatch.update({
       where: { id: oldest.id },
-      data: { remaining: oldest.remaining + delta },
+      data: { remaining: { increment: delta } },
     });
     return;
   }
@@ -68,7 +84,9 @@ async function adjustReadyStock(brickSizeId: string, delta: number) {
     if (take <= 0 && !isLast) continue;
     await prisma.stockBatch.update({
       where: { id: b.id },
-      data: { remaining: b.remaining - take },
+      // Atomic: two deliveries landing together must both count; an absolute
+      // write from a stale read would let the second overwrite the first.
+      data: { remaining: { decrement: take } },
     });
     need -= take;
   }

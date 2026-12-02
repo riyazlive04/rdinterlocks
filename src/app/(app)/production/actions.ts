@@ -7,6 +7,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { startOfDay } from "@/lib/format";
 import { distributeInt } from "@/lib/distribute";
+import { nextBatchCode } from "@/lib/delivery-sync";
 
 // Recipe quantities are stored "per basis bricks" (admin-configurable, default
 // 1000). Consumption for a batch = (brickCount / basis) * qtyPerBasis.
@@ -41,12 +42,7 @@ export async function createProduction(input: z.infer<typeof schema>) {
   const brickShares = distributeInt(p.brickCount, p.operatorIds.length);
   const wageShares = distributeInt(totalWage, p.operatorIds.length);
 
-  const last = await prisma.stockBatch.findFirst({
-    orderBy: { code: "desc" },
-    where: { code: { startsWith: "B-" } },
-  });
-  const lastN = last ? parseInt(last.code.replace("B-", ""), 10) || 0 : 0;
-  const code = `B-${String(lastN + 1).padStart(3, "0")}`;
+  const code = await nextBatchCode("B");
 
   const entry = await prisma.productionEntry.create({
     data: {
@@ -74,6 +70,7 @@ export async function createProduction(input: z.infer<typeof schema>) {
           count: p.brickCount,
           remaining: p.brickCount,
           stage: "produced",
+          producedAt: date, // curing counts from the production day, not data entry
         },
       },
     },
@@ -215,11 +212,8 @@ export async function createDailyProduction(input: z.infer<typeof dailySchema>) 
   const p = dailySchema.parse(input);
   const date = startOfDay(new Date(p.date));
 
-  const last = await prisma.stockBatch.findFirst({
-    orderBy: { code: "desc" },
-    where: { code: { startsWith: "B-" } },
-  });
-  let n = last ? parseInt(last.code.replace("B-", ""), 10) || 0 : 0;
+  const first = await nextBatchCode("B");
+  let n = parseInt(first.slice(2), 10) - 1;
   const basis = await getMaterialBasis();
 
   for (const row of p.rows) {
@@ -254,6 +248,7 @@ export async function createDailyProduction(input: z.infer<typeof dailySchema>) 
             count: row.brickCount,
             remaining: row.brickCount,
             stage: "produced",
+            producedAt: date,
           },
         },
       },

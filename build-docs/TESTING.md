@@ -270,3 +270,18 @@ explicitly by id and says why.
 
 - `CRED-POPUP-01` (paid/cancelled mapping, bad amount dropped) and `CRED-POPUP-02` (wrong/lookalike origin, no config, wrong source, non-object, `paymentId` injection, unknown status → ignored) in `run-credits.ts`. `test:unit` all pass; typecheck + lint clean.
 - Not automated (no DOM test tooling): opening the popup, blocked-popup fallback, refresh on close. Manual browser check pending with the owner.
+
+## ERP audit fixes (2026-12-02)
+
+Run against a local Postgres (`rdi-test-pg`, database `rdilocal`).
+- `test:unit`: all pass, now including `check-action-auth` (158 actions) and
+  `check-page-auth` (85 pages), and new `run-timezone.ts` (TZ-01: on a UTC
+  server `register()` makes day/month start at IST midnight).
+- `test:db`: all 13 suites pass. New `run-stock.ts` (STK-01 numeric batch codes
+  past B-99999; STK-02 ready = age/return, not `stage`; STK-03 two concurrent
+  deliveries both deducted). `run-db.ts` TC-DBQ-06 extended: a balance payment
+  on an accepted quotation books onto the same order without resetting its
+  queue stage. `run-allocation.ts` ALLOC-08 now uses `readyBatchWhere` instead
+  of an inline copy of the old `stage: "ready"` filter.
+- Manual local smoke: 12 changed pages 200 as Admin; 11th bad login → locked;
+  cron sweep without key → 401.

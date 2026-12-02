@@ -551,7 +551,9 @@ const quoteContentSchema = z.object({
   quoteSignatureImage: z
     .string()
     .max(MAX_SIGNATURE_DATA_URL_LENGTH, "Signature image is too large — please use a smaller file.")
-    .refine((v) => v === "" || v.startsWith("data:image/"), "Signature must be an image file.")
+    // Full shape, not a prefix: the value lands in src="…" of the PDF HTML that
+    // headless Chromium renders, so a quote character would inject markup.
+    .refine((v) => v === "" || /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+=*$/i.test(v), "Signature must be an image file.")
     .default(""),
 });
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { requireArea } from "@/lib/auth";
 import { categoryIdByName } from "@/lib/expense-category";
 
 // Money handed to a tipper vendor. Two kinds, and the difference matters:
@@ -26,6 +27,7 @@ const schema = z.object({
 export type VendorPaymentInput = z.input<typeof schema>;
 
 export async function createVendorPayment(input: VendorPaymentInput) {
+  await requireArea("tipper");
   const p = schema.parse(input);
   const vendor = await prisma.vendor.findUnique({ where: { id: p.vendorId } });
   if (!vendor) throw new Error("Vendor not found");
@@ -76,17 +78,19 @@ export async function createVendorPayment(input: VendorPaymentInput) {
 }
 
 export async function deleteVendorPayment(id: string) {
+  await requireArea("tipper");
   const payment = await prisma.vendorPayment.findUnique({ where: { id } });
   if (!payment) return;
-  await prisma.vendorPayment.delete({ where: { id } });
-  if (payment.cashEntryId) {
-    // The expense hangs off the same cash entry — take both down together.
-    const expense = await prisma.expense.findUnique({
-      where: { cashEntryId: payment.cashEntryId },
-    });
-    if (expense) await prisma.expense.delete({ where: { id: expense.id } });
-    await prisma.cashEntry.delete({ where: { id: payment.cashEntryId } });
-  }
+  // One transaction: a failure part-way must not leave the cash-out without
+  // its vendor payment, or the reverse.
+  await prisma.$transaction(async (tx) => {
+    await tx.vendorPayment.delete({ where: { id } });
+    if (payment.cashEntryId) {
+      // The expense hangs off the same cash entry — take both down together.
+      await tx.expense.deleteMany({ where: { cashEntryId: payment.cashEntryId } });
+      await tx.cashEntry.delete({ where: { id: payment.cashEntryId } });
+    }
+  });
   revalidatePath("/avm");
   revalidatePath("/expense");
   revalidatePath("/cash");

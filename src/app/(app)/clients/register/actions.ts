@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { requireArea } from "@/lib/auth";
 import { deriveOrderStatus } from "@/lib/order-status";
 import { applyStockDeltas, recomputeOrderStatus, stockDeltasFor } from "@/lib/delivery-sync";
 
@@ -69,6 +70,7 @@ async function resolveClient(p: z.output<typeof rowSchema>) {
 }
 
 export async function createRegisterRow(input: RegisterRowInput) {
+  await requireArea("sales");
   const p = rowSchema.parse(input);
   const date = new Date(p.date);
   const expected = p.expectedDeliveryDate ? new Date(p.expectedDeliveryDate) : null;
@@ -234,110 +236,4 @@ export async function createRegisterRow(input: RegisterRowInput) {
   revalidatePath(`/clients/${client.id}`);
   revalidatePath("/loading");
   revalidatePath("/cash");
-}
-
-// Take a payment straight off a register row — the "Balance" column shrinking
-// as the customer pays, without leaving the page.
-const paySchema = z.object({
-  orderId: z.string().min(1),
-  amount: z.number().positive(),
-  date: z.string(),
-  method: z.enum(["cash", "gpay", "bank", "upi", "cheque"]).default("cash"),
-  notes: z.string().optional(),
-});
-
-export async function payRegisterRow(input: z.infer<typeof paySchema>) {
-  const p = paySchema.parse(input);
-  const order = await prisma.order.findUnique({
-    where: { id: p.orderId },
-    include: { client: true },
-  });
-  if (!order) throw new Error("Order not found");
-  const date = new Date(p.date);
-  await prisma.cashEntry.create({
-    data: {
-      date,
-      amount: p.amount,
-      direction: "in",
-      source: "sale",
-      category: "Client payment",
-      title: `${order.client.name} - payment`,
-      method: p.method,
-      notes: p.notes,
-      clientPayment: {
-        create: {
-          clientId: order.clientId,
-          orderId: order.id,
-          date,
-          amount: p.amount,
-          method: p.method,
-          notes: p.notes,
-        },
-      },
-    },
-  });
-  revalidatePath("/clients/register");
-  revalidatePath("/clients");
-  revalidatePath(`/clients/${order.clientId}`);
-  revalidatePath("/cash");
-}
-
-// Correct a row in place — the register is written in pen, but this isn't.
-const editSchema = z.object({
-  orderId: z.string().min(1),
-  date: z.string(),
-  phone: z.string().optional(),
-  name: z.string().min(1),
-  location: z.string().optional(),
-  brickSizeId: z.string().min(1),
-  constructionTypeId: z.string().min(1),
-  quantity: z.number().int().positive(),
-  pricePerBrick: z.number().positive(),
-  expectedDeliveryDate: z.string().optional(),
-  notes: z.string().optional(),
-});
-
-export async function updateRegisterRow(input: z.infer<typeof editSchema>) {
-  const p = editSchema.parse(input);
-  const order = await prisma.order.findUnique({
-    where: { id: p.orderId },
-    include: { items: true },
-  });
-  if (!order) throw new Error("Order not found");
-
-  await prisma.client.update({
-    where: { id: order.clientId },
-    data: {
-      name: p.name.trim(),
-      phone: p.phone?.trim() || null,
-      location: p.location?.trim() || null,
-    },
-  });
-
-  // One register row is one brick line; replace it rather than guess which of
-  // several lines the edit meant.
-  await prisma.orderItem.deleteMany({ where: { orderId: order.id } });
-  await prisma.order.update({
-    where: { id: order.id },
-    data: {
-      date: new Date(p.date),
-      expectedDeliveryDate: p.expectedDeliveryDate ? new Date(p.expectedDeliveryDate) : null,
-      notes: p.notes?.trim() || null,
-      items: {
-        create: [
-          {
-            brickSizeId: p.brickSizeId!,
-            constructionTypeId: p.constructionTypeId!,
-            quantity: p.quantity,
-            pricePerBrick: p.pricePerBrick,
-            total: p.quantity * p.pricePerBrick,
-          },
-        ],
-      },
-    },
-  });
-
-  revalidatePath("/clients/register");
-  revalidatePath("/clients");
-  revalidatePath(`/clients/${order.clientId}`);
 }

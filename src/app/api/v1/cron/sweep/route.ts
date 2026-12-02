@@ -9,11 +9,9 @@ import { autoAssignLeads, autoDraftQuotations, sweepExpiredQuotations } from "@/
 // quotations to `expired`. Nothing here sends anything to a customer — an
 // auto-drafted quotation lands in the review queue for a human.
 //
-// This app is NOT deployed on Vercel (it runs locally today and moves to a
-// VPS), so there is no platform cron behind this. It is an authenticated HTTP
-// endpoint, and scripts/run-sweep.mjs is the invoker you point Windows Task
-// Scheduler or a VPS crontab at. Auth is the dedicated CRON_API_KEY, compared
-// constant-time in lib/cron-auth.ts, failing CLOSED when unconfigured.
+// Scheduled by Vercel Cron (vercel.json); scripts/run-sweep.mjs invokes it
+// anywhere else. Auth is CRON_SECRET / CRON_API_KEY, compared constant-time
+// in lib/cron-auth.ts, failing CLOSED when neither is configured.
 //
 // Safe to call more often than needed: each stage is bounded by a batch cap
 // and is idempotent in the only way that matters — a lead with a quotation is

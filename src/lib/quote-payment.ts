@@ -181,17 +181,29 @@ export async function approveQuotationPayment(
     // The order itself: the EXISTING conversion logic, with all of its guards
     // (one order per quotation, frozen prices copied verbatim, expiry, empty
     // line items) running inside this transaction rather than its own.
-    const clientId = await convertQuotationToOrderTx(tx, payment.quotationId);
+    //
+    // A quotation can take several payments (advance, then balance). Only the
+    // first approval converts it; later ones attach to the order it made —
+    // converting again would throw and the money would never be booked.
+    const prior = await tx.quotation.findUniqueOrThrow({
+      where: { id: payment.quotationId },
+      select: { orderId: true },
+    });
+    const firstApproval = !prior.orderId;
+    const clientId = firstApproval
+      ? await convertQuotationToOrderTx(tx, payment.quotationId)
+      : (await tx.order.findUniqueOrThrow({ where: { id: prior.orderId! }, select: { clientId: true } })).clientId;
 
     const quotation = await tx.quotation.findUniqueOrThrow({
       where: { id: payment.quotationId },
       select: { number: true, orderId: true },
     });
-    // convertQuotationToOrderTx's claim set this, or threw.
+    // Set by convertQuotationToOrderTx's claim (or an earlier approval).
     const orderId = quotation.orderId!;
 
     const now = new Date();
-    await tx.order.update({
+    // Approval and the queue clock belong to the first payment only.
+    if (firstApproval) await tx.order.update({
       where: { id: orderId },
       data: {
         approvedByUserId: userId,

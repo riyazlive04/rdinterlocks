@@ -104,7 +104,9 @@ export async function reopenLead(id: string) {
 }
 
 export async function deleteLead(id: string) {
-  await requireArea("leads");
+  const session = await requireArea("leads");
+  // Permanent and unrecoverable; telecallers use Discard instead.
+  if (!isFullAccess(session.role)) throw new Error("Only an owner or manager can delete a lead. Use Discard instead.");
   // Audit rows outlive the lead deliberately — LeadImport.leadId is SetNull, so
   // the record of what the Transcriber sent survives even if the lead is binned.
   await prisma.lead.delete({ where: { id } });
@@ -389,7 +391,7 @@ export async function logLeadActivity(
 
     // (2) above.
     if (p.outcome.trim() === "qualified") {
-      const destination = await resolveStageBySlug("qualified");
+      const destination = await resolveStageBySlug("qualified", tx);
       if (destination && destination.id !== lead.stageId) {
         // quotationStage is derived from the destination, never the reverse —
         // the same one-directional sync moveLeadStage does. An admin could in

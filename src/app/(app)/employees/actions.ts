@@ -80,6 +80,8 @@ export async function recordPayout(input: z.infer<typeof payoutSchema>) {
   const emp = await prisma.user.findUnique({ where: { id: p.userId } });
   if (!emp) throw new Error("Employee not found");
   const net = p.baseAmount + p.bonus - p.deductions - p.advancesSettled;
+  // A negative "out" entry would ADD to cash in hand.
+  if (net < 0) throw new Error("Deductions and advances settled are more than base pay plus bonus");
 
   await prisma.cashEntry.create({
     data: {

@@ -376,7 +376,7 @@ export function TaskDetail({
                   className="text-[12px]"
                 />
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  Photos, PDFs, text or spreadsheets. Up to 5 MB each,{" "}
+                  Photos, PDFs, text or spreadsheets. Up to 4 MB each,{" "}
                   {MAX_ATTACHMENTS_PER_TASK} per task.
                 </div>
               </div>

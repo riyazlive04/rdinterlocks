@@ -7,14 +7,15 @@
 // what the limits below are for.
 
 /**
- * 5 MB per file.
+ * 4 MB per file: Vercel caps a function request and response at 4.5 MB,
+ * so a 5 MB file could be neither uploaded nor served back.
  *
  * A phone photo of a cracked mould is 2-4 MB, which is the actual use case.
  * Postgres will happily store 50 MB in a row and then every query that
  * touches the table drags it around, so the ceiling is deliberate rather
  * than generous.
  */
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 
 /** Per task, so one task cannot become a 100 MB row set on its own. */
 export const MAX_ATTACHMENTS_PER_TASK = 10;

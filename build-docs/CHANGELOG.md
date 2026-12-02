@@ -8,6 +8,33 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### ERP audit fixes — 2026-12-02
+
+Critical fixes from [AUDIT-2026-12-02.md](AUDIT-2026-12-02.md). No schema change.
+
+- **Auth:** `requireArea` on `createVendorPayment`/`deleteVendorPayment` (tipper),
+  `createRegisterRow`/`setOrderStatus` (sales). Dead `payRegisterRow`/`updateRegisterRow`
+  deleted. `check-action-auth`/`check-page-auth` now run in `test:unit` (and CI).
+- **Login:** 10 attempts per name / 30 per IP per 15 min → `?error=locked`.
+- **Lead delete:** owner/manager only; button hidden for others.
+- **Time zone:** `src/instrumentation.ts` sets `TZ=Asia/Kolkata` at server start —
+  Vercel runs UTC, so "today" began at 05:30 IST.
+- **Cron:** `authenticateCron` accepts `CRON_SECRET` (what Vercel sends) or
+  `CRON_API_KEY`; tick uses it; sweep scheduled in `vercel.json`.
+- **Stock:** ready stock derived from batch age everywhere (`readyBatchWhere`) —
+  fulfilment, supervisor panel and the allocation guard read a `stage` column
+  nothing advanced. Delivery stock writes are atomic `decrement`/`increment`.
+  Batch codes computed numerically (`nextBatchCode`; text sort repeated B-1000).
+  New batches take the production date as `producedAt`.
+- **Money:** second quotation payment books onto the existing order instead of
+  throwing; negative employee payout refused; deleting a cash entry also removes
+  its vendor payment / loading charge; vendor-payment delete is one transaction.
+- **Attachments:** 4 MB cap + `serverActions.bodySizeLimit` (was a 1 MB default,
+  and 5 MB exceeded Vercel's 4.5 MB).
+- `resolveStageBySlug` takes `tx` inside the activity transaction.
+- Quote signature must be a full base64 image data URL (was a prefix check
+  feeding the Chromium PDF HTML).
+
 ### Transcription credits (Aura integration, RD side) — 2026-11-11
 
 Prepaid balance Aura draws from to transcribe RD's calls. ₹35/hour, billed

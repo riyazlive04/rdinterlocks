@@ -14,11 +14,14 @@ export function daysInStage(stageEnteredAt: Date | null, now: Date = new Date())
 // used by leads-import.ts to keep stageId in sync one-directionally.
 // Returns null when nothing matches; an import never invents or reactivates
 // a stage, it only ever attaches to one that already exists and is active.
+// Pass `db` when calling inside a $transaction: the global client would need
+// a second connection and stall the transaction at connection_limit=1.
 export async function resolveStageBySlug(
-  slug: string
+  slug: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma
 ): Promise<{ id: string; isWon: boolean; isLost: boolean } | null> {
   if (!slug) return null;
-  return prisma.leadStage.findFirst({
+  return db.leadStage.findFirst({
     where: { slug, isActive: true },
     select: { id: true, isWon: true, isLost: true },
   });
