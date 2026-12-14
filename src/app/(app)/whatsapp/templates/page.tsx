@@ -2,7 +2,8 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
 import { MasterList } from "@/components/master-list";
-import { createWaTemplate, updateWaTemplate, deleteWaTemplate } from "../actions";
+import { createWaTemplate, updateWaTemplate, deleteWaTemplate, syncWaTemplatesFromWasi } from "../actions";
+import { SyncFromWasiButton } from "./sync-button";
 
 export default async function WaTemplatesPage() {
   await requireAdmin();
@@ -12,8 +13,9 @@ export default async function WaTemplatesPage() {
     <>
       <PageHeader
         title="WhatsApp templates"
-        sub="Records of templates approved in the Meta Business dashboard — only approved templates can ever be sent"
+        sub="Templates from WASI (Meta-approved) — only approved templates can ever be sent. Sync after submitting or editing a template in WASI."
         back="/whatsapp"
+        right={<SyncFromWasiButton onSync={syncWaTemplatesFromWasi} />}
       />
       <MasterList
         rows={rows.map((r) => ({
@@ -22,6 +24,7 @@ export default async function WaTemplatesPage() {
           language: r.language,
           category: r.category,
           variableCount: r.variableCount,
+          headerType: r.headerType,
           approved: r.approved,
         }))}
         fields={[
@@ -36,6 +39,7 @@ export default async function WaTemplatesPage() {
           { key: "language", header: "Language", format: "mono" },
           { key: "category", header: "Category", format: "capitalize" },
           { key: "variableCount", header: "Vars", format: "number" },
+          { key: "headerType", header: "Header", format: "mono" },
           { key: "approved", header: "Approved", format: "capitalize" },
         ]}
         onCreate={async (d) => {

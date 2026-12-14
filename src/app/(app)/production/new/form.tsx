@@ -5,6 +5,7 @@ import { Avatar, Button, Card, Field, Input, Select } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatISODate } from "@/lib/format";
 import { distributeInt } from "@/lib/distribute";
+import { bricksPerBag } from "@/lib/stock";
 
 type Recipe = { name: string; unit: string; qtyPer1000: number };
 type Sub = {
@@ -339,9 +340,10 @@ export function ProductionForm({
       </Card>
 
       <Card>
-        <div className="grid grid-cols-3 gap-3 mb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
           <Stat label="Production" value={formatNumber(brickCount)} />
           <Stat label="Damaged" value={formatNumber(damagedCount)} color="text-brand-red" />
+          <Stat label="Avg bricks / bag" value={formatNumber(bricksPerBag(brickCount, cementBags) ?? 0)} />
           <Stat label="Total salary" value={formatINR(totals.total)} />
         </div>
         {operatorList.length > 0 && (

@@ -146,12 +146,22 @@ const deriveContract = tc("OS-06", "status is derived from what actually went ou
     }),
     "cancelled"
   );
+  eq(
+    "a legacy `complete` with no delivery rows stays completed (OS-03)",
+    deriveOrderStatus({ orderedQty: 50, deliveredQty: 0, date: now, now, current: "complete" }),
+    "completed"
+  );
 });
 
 /** OS-07: an unknown value is labelled, not crashed on. */
 const unknownIsSafe = tc("OS-07", "an unrecognised status still renders", () => {
-  eq("falls back to Cancelled", orderStatusLabel("something-nobody-wrote"), "Cancelled");
+  // Was "Cancelled": that showed every legacy open/partial order as cancelled
+  // on the client page. Unknown values now show as written.
+  eq("unknown shows as written", orderStatusLabel("something-nobody-wrote"), "something-nobody-wrote");
   eq("canonical label", orderStatusLabel("active"), "Active");
+  eq("legacy open reads as Active", orderStatusLabel("open"), "Active");
+  eq("legacy partial reads as Active", orderStatusLabel("partial"), "Active");
+  eq("legacy complete reads as Completed", orderStatusLabel("complete"), "Completed");
 });
 
 run("ORDER STATUS SUITE (no database required)", [

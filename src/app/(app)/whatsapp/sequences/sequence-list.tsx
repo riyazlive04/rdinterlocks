@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button, Card, Field, Input, Pill, Select } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { EVENT_PREFIX, FLOW_EVENTS, isAfterSale } from "@/lib/wa-trigger";
 
 export type SequenceRow = {
   id: string;
@@ -12,11 +13,15 @@ export type SequenceRow = {
   active: boolean;
   triggerStageId: string | null;
   triggerStageName: string | null;
+  stopOnWonLost: boolean;
   stepCount: number;
   activeEnrollments: number;
 };
 
-type SequenceInput = { name: string; triggerStageId?: string; active: boolean };
+type SequenceInput = { name: string; triggerStageId?: string; active: boolean; stopOnWonLost: boolean };
+type Result<T = undefined> = { ok: true; value: T } | { error: string };
+
+const EMPTY: SequenceInput = { name: "", triggerStageId: "", active: true, stopOnWonLost: true };
 
 export function SequenceList({
   sequences,
@@ -27,27 +32,27 @@ export function SequenceList({
 }: {
   sequences: SequenceRow[];
   stages: Array<{ id: string; name: string }>;
-  onCreate: (data: SequenceInput) => Promise<string>;
-  onUpdate: (id: string, data: SequenceInput) => Promise<void>;
+  onCreate: (data: SequenceInput) => Promise<Result<string>>;
+  onUpdate: (id: string, data: SequenceInput) => Promise<Result>;
   onDeactivate: (id: string) => Promise<void>;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<SequenceInput>({ name: "", triggerStageId: "", active: true });
+  const [form, setForm] = useState<SequenceInput>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const startAdd = () => {
     setAdding(true);
     setEditingId(null);
-    setForm({ name: "", triggerStageId: "", active: true });
+    setForm(EMPTY);
     setError(null);
   };
   const startEdit = (s: SequenceRow) => {
     setEditingId(s.id);
     setAdding(false);
-    setForm({ name: s.name, triggerStageId: s.triggerStageId ?? "", active: s.active });
+    setForm({ name: s.name, triggerStageId: s.triggerStageId ?? "", active: s.active, stopOnWonLost: s.stopOnWonLost });
     setError(null);
   };
   const cancel = () => {
@@ -64,13 +69,13 @@ export function SequenceList({
     setError(null);
     startTransition(async () => {
       try {
+        const res = editingId ? await onUpdate(editingId, form) : await onCreate(form);
+        if ("error" in res) return setError(res.error);
         if (editingId) {
-          await onUpdate(editingId, form);
           cancel();
           router.refresh();
         } else {
-          const id = await onCreate(form);
-          router.push(`/whatsapp/sequences/${id}`);
+          router.push(`/whatsapp/sequences/${res.value}`);
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Save failed");
@@ -103,17 +108,36 @@ export function SequenceList({
                 autoFocus
               />
             </Field>
-            <Field label="Auto-trigger stage" hint="Optional — leave blank for manual enrollment only">
+            <Field label="Starts when" hint="Leave as manual to add leads by hand only">
               <Select
                 value={form.triggerStageId}
-                onChange={(e) => setForm({ ...form, triggerStageId: e.target.value })}
+                onChange={(e) => {
+                  const t = e.target.value;
+                  // Leaving an after-sale trigger (where the switch is forced off) restores the safe default.
+                  const wasAfterSale = isAfterSale(form.triggerStageId?.replace(EVENT_PREFIX, "") ?? null);
+                  const nowAfterSale = isAfterSale(t.replace(EVENT_PREFIX, ""));
+                  setForm({
+                    ...form,
+                    triggerStageId: t,
+                    stopOnWonLost: wasAfterSale && !nowAfterSale ? true : form.stopOnWonLost,
+                  });
+                }}
               >
                 <option value="">- manual only -</option>
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                <optgroup label="Something happens">
+                  {FLOW_EVENTS.map((e) => (
+                    <option key={e.key} value={EVENT_PREFIX + e.key}>
+                      {e.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Lead enters stage">
+                  {stages.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
               </Select>
             </Field>
             <Field label="Status">
@@ -126,6 +150,18 @@ export function SequenceList({
                 Active
               </label>
             </Field>
+            {!isAfterSale(form.triggerStageId?.replace(EVENT_PREFIX, "") ?? null) && (
+              <Field label="When the lead is won or lost">
+                <label className="flex items-center gap-2 text-[13px] py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={form.stopOnWonLost}
+                    onChange={(e) => setForm({ ...form, stopOnWonLost: e.target.checked })}
+                  />
+                  Stop this flow
+                </label>
+              </Field>
+            )}
           </div>
           {error && <div className="text-xs text-red-600 mt-2">{error}</div>}
           <div className="flex gap-2 mt-3">
@@ -142,14 +178,14 @@ export function SequenceList({
       {!adding && !editingId && (
         <div className="flex justify-end">
           <Button onClick={startAdd} variant="primary" size="sm">
-            <Icon.Plus size={14} stroke={2.4} /> New sequence
+            <Icon.Plus size={14} stroke={2.4} /> New flow
           </Button>
         </div>
       )}
 
       {sequences.length === 0 ? (
         <Card>
-          <div className="text-center text-sm text-slate-500 py-6">No sequences yet.</div>
+          <div className="text-center text-sm text-slate-500 py-6">No automation flows yet.</div>
         </Card>
       ) : (
         <div className="space-y-2">
@@ -166,7 +202,7 @@ export function SequenceList({
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     {s.stepCount} step{s.stepCount === 1 ? "" : "s"} ·{" "}
-                    {s.triggerStageName ? `auto on "${s.triggerStageName}"` : "manual enrollment only"}
+                    {s.triggerStageName ? `starts on "${s.triggerStageName}"` : "manual enrollment only"}
                   </div>
                 </div>
                 <div className="inline-flex gap-1">

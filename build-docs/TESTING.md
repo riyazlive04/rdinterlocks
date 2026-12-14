@@ -285,3 +285,78 @@ Run against a local Postgres (`rdi-test-pg`, database `rdilocal`).
   of an inline copy of the old `stage: "ready"` filter.
 - Manual local smoke: 12 changed pages 200 as Admin; 11th bad login → locked;
   cron sweep without key → 401.
+
+## Auratel call capture → quotation, end to end (2026-12-02, local)
+
+Local app on `rdilocal`, local-only keys. Script:
+`scratchpad/e2e-aura.sh` (not committed — uses local test keys).
+1. Signed rate push ₹39/hr → 200. 2. Signed credit webhook ₹100 → 200.
+3. `/quota` → allowed, 9230 s. 4. Call payload → `/leads/import` 201, lead on
+`qualified`, `zoneId` kept in `extra`. 5. `/usage` 287 s → 311 paise; replay
+idempotent. 6. `/cron/sweep` → 1 quotation auto-drafted.
+7. As Admin through the real server actions, review gate ON: submit →
+`in_review`, approve → `approved`, PDF 200 (404 KB), mark sent (WhatsApp) →
+`sent`, ₹30,000 UPI recorded + approved → order created, lead `won`;
+₹56,000 cash recorded + approved → same order, 2 ClientPayments + 2 cash-in
+entries, queue stage unchanged.
+- **Bug found at step 6:** the draft priced `6"H` at ₹9 for a `6"` call. Fixed
+  (`bestLabelMatch`), new TC-LI-07; re-run drafted `6"` × 2000 @ ₹43 = ₹86,000.
+- Feature-doc sweep (15 docs) found DIE-02, DIE-05, OS-03, OS-07 defects —
+  fixed; DIE-02 and OS-06/07 tests extended. Weak tests still open: PAY-01
+  counts ClientPayment not CashEntry; quota 299/301 s boundary; ALLOC-09
+  override branch; zone-pricing criteria 4–5.
+- Full run after fixes: typecheck, lint (0 errors), `test:unit`, all 13
+  `test:db` suites pass. `run-transcription` needs an empty credits ledger —
+  delete the e2e script's `pay_LOCALE2E_*` / `c-local-e2e-*` rows before it.
+
+## WhatsApp via WASI + quotation videos (2026-12-07, local)
+
+Local Postgres `rdilocal`; WASI stubbed (`https://wasi.test`).
+- New `run-wa-videos.ts`: 32/32.
+  - WAV-01: upload validation (MP4 bytes, 16 MB, empty).
+  - WAV-02: params; a missing value refuses the send.
+  - WAV-03: public media route (live, unknown, wrong-name and expired tokens; https-only URLs).
+  - WAV-04: "Quoted" doesn't start videos, a quotation send does (15 h, opt-out skipped).
+  - WAV-05: the tick sends each step's video via WASI; next step due in 33 h; a replaced video's new URL is used; a video step without its video is refused.
+- `run-db.ts` TC-DBW-05 rewritten for the WASI payload (`client_id`, template name, named params, missing param refused). 130/130.
+- All other DB suites pass. **Pre-existing:** `run-pricing` RATE-08/09/10 and `run-rbac` QUOTE-01 fail on `rdilocal` because it holds a third brick size `6"H`, and both tests pick "the first size whose label digits are 6" (they get `6"H`, which has no zone prices). This is test-data/fixture fragility; pricing code is unchanged.
+- `check-action-auth` and `check-page-auth`: PASS (new actions and pages gated).
+- Not covered by an automated test: `sendQuotationOnWhatsapp` itself (it needs a session). Its pieces are covered (params, media copy, quote-sent trigger).
+
+## WhatsApp automation flows + chatbot replies (2026-12-12, local)
+
+Local Postgres `rdilocal`; WASI stubbed.
+- New `run-wa-flows.ts`: 66/66.
+  - FLOW-01: an event starts only its flows and stores the context; a second event restarts with the new context; opt-out skipped; `triggerWaEventSafely` never throws.
+  - FLOW-02: every field resolves (IST dates, Indian grouping, balance after approved payments, delivery → order → quotation, latest-quotation fallback).
+  - FLOW-03: the tick fills a payment flow's template from the payment plus fixed text, and sends to a won lead when the switch is off; a missing record refuses the send without calling WASI.
+  - FLOW-04: winning a lead stops sales flows but not after-sale flows; the send gate agrees.
+  - FLOW-05: save-time mapping check (auto-map by name, fixed text, field-per-trigger).
+  - BOT-01: payload parser (Meta shape, flat envelope, wrapped value, status events, own echoes, stable id for id-less payloads).
+  - BOT-02: rule matching (contains/exact/Tamil, fallback last, order).
+  - BOT-03: webhook end to end (bad signature 401; reply recorded; flow stopped; text reply; redelivery ignored; 12 h repeat guard; STOP opts out with no reply; unknown number ignored).
+- Test fixed, not code: FLOW-01 compared JSON objects, but JSONB reorders keys, so it now compares fields.
+- `run-wa-videos` 32/32 (moved to `triggerWaEvent`). `run-db` 130/130. `run-offline` 139/139. All other DB suites pass. `test:unit` and both auth checks PASS.
+- Pre-existing failures:
+  - RATE-08/09/10 and QUOTE-01 (the `6"H` fixture, as before).
+  - **New, data-driven:** ALLOC-08 now fails 3 checks. It assumes no other ready stock for the first brick size, but `rdilocal`'s seed batches B-000..B-005 (produced 27 Nov–2 Dec) have since passed curing. Allocation code is untouched.
+- Browser, local production build:
+  - Created a payment flow: placeholders auto-mapped, preview filled, the unmapped `cement_bags` was blocked until fixed text was given, and the steps saved.
+  - Changing the trigger to a stage was refused with the server's own message.
+  - A chatbot rule needed keywords, then saved.
+  - The unsigned webhook got 401.
+  - "Customer accepted" on a seeded quotation moved the lead to Won and started the after-sale flow with `{quotationId}`.
+- Fixed during the browser check: the wait-unit dropdown was full width; leaving an after-sale trigger now re-ticks "stop when won/lost".
+- Not verified: a real WASI delivery (payload shape unknown) and a real send.
+
+### 2026-12-14 — Video upload progress bar
+
+- Fresh local test DB (`rdi-test-pg2`, port 55433; the old `rdi-test-pg` had schema drift, left untouched): `run-wa-videos` 32/32, `run-wa-flows` 66/66. `tsc` and eslint clean.
+- Browser, local dev server: uploading an 8.6 MB MP4 showed 0% → 5% → 100% "Saving…", then the card appeared with no error.
+- Not verified: progress on a slow real network (localhost finishes almost instantly); checked on the live site after deploy.
+
+### 2026-12-14 — Mark-as-sent flow trigger, WASI envelope, red progress bar
+
+- New: `FLOW-06` (channel rule + enrolment with `{quotationId}`), `BOT-04` (WASI's exact `message.received` envelope from its source: sender/id/text/time; a reply stops the flow; Tamil STOP opts out). `run-wa-flows` 72/72.
+- `npm test` exit 0: typecheck, eslint 0 errors (17 old warnings in untouched files), all unit and DB suites, 0 failures.
+- Browser, local dev server: Mark as sent (WhatsApp) on a lead quotation → lead enrolled in "Quotation videos", first message due in 15 h. With no steps in the flow, nothing enrols (correct). Upload bar fill rgb(225,29,44) on slate track, 0% → 100% → "Saving…".

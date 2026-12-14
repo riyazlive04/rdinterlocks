@@ -20,8 +20,12 @@ import {
   rejectQuotationPayment,
 } from "@/lib/quote-payment";
 import { canEditDraft, isLockedStatus, nextStatusOnSubmit } from "@/lib/quote-review";
-import { freezeQuotationPdf } from "@/lib/quote-document";
-import { resolveStageBySlug, triggerWaSequencesForStage } from "@/lib/lead-stage";
+import { freezeQuotationPdf, getQuotationPdf } from "@/lib/quote-document";
+import { resolveStageBySlug, triggerWaSequencesForStage, triggerWaEvent, triggerWaEventSafely } from "@/lib/lead-stage";
+import { markedSentStartsFlow } from "@/lib/wa-trigger";
+import { sendWaMessage } from "@/lib/whatsapp-send";
+import { createQuotationMedia, mediaUrl } from "@/lib/wa-media";
+import { formatNumber } from "@/lib/format";
 
 // Quotations are a money document by nature, so generating or revising one —
 // not just viewing the list — additionally requires the `revenue` area,
@@ -461,20 +465,7 @@ export async function markQuotationSent(id: string, input: z.infer<typeof sentSc
   const q = await prisma.quotation.findUnique({ where: { id } });
   if (!q) throw new Error("Quotation not found.");
 
-  const settings = await prisma.settings.findUnique({ where: { id: "default" } });
-
-  // Sending is now downstream of the review gate. `approved` is the normal
-  // state to send from (queueing leaves the status at `approved`, so a
-  // queued quote qualifies). `draft` is still accepted so a desk with
-  // Settings.quoteReviewRequired off keeps today's one-step flow — but with
-  // the gate ON, an unapproved quotation can never be recorded as sent.
-  if (q.status === "sent") throw new Error("This quotation has already been sent.");
-  if (q.status !== "draft" && q.status !== "approved") {
-    throw new Error("Only an approved quotation can be marked as sent.");
-  }
-  if (q.status !== "approved" && settings?.quoteReviewRequired) {
-    throw new Error("Review is required — get this quotation approved before sending it.");
-  }
+  await assertSendable(q);
 
   await prisma.quotation.update({
     where: { id },
@@ -486,10 +477,139 @@ export async function markQuotationSent(id: string, input: z.infer<typeof sentSc
       sendError: "",
     },
   });
+  if (markedSentStartsFlow(p.channel, q.leadId)) {
+    await triggerWaEventSafely("quote_sent", q.leadId, { quotationId: id });
+    revalidatePath(`/leads/${q.leadId}`);
+  }
   revalidatePath("/quotations");
   revalidatePath("/quotations/review");
   revalidatePath("/quotations/send");
   revalidatePath(`/quotations/${id}`);
+}
+
+/**
+ * Sending is downstream of the review gate. `approved` is the normal state to
+ * send from (queueing leaves the status at `approved`, so a queued quote
+ * qualifies). `draft` is still accepted so a desk with
+ * Settings.quoteReviewRequired off keeps its one-step flow — but with the gate
+ * ON, an unapproved quotation can never be sent or recorded as sent.
+ */
+async function assertSendable(q: { status: string; supersededById: string | null }) {
+  const settings = await prisma.settings.findUnique({ where: { id: "default" } });
+  if (q.status === "sent") throw new Error("This quotation has already been sent.");
+  if (q.status !== "draft" && q.status !== "approved") {
+    throw new Error("Only an approved quotation can be sent.");
+  }
+  if (q.status !== "approved" && settings?.quoteReviewRequired) {
+    throw new Error("Review is required — get this quotation approved before sending it.");
+  }
+  if (q.supersededById) throw new Error("This quotation has already been superseded by a later revision.");
+}
+
+/** The approved WASI template that carries the quotation PDF. */
+const QUOTATION_TEMPLATE = "quotation_shared";
+
+/**
+ * Send the quotation PDF to the customer on WhatsApp (via WASI), then record
+ * it as sent and start any "quotation sent" sequences (the follow-up videos).
+ *
+ * Only ever runs when a person presses Send — the client's rule is that
+ * nothing goes to a customer automatically on enquiry. The message shows the
+ * brick count, never the price: the customer opens the PDF for that.
+ */
+export async function sendQuotationOnWhatsapp(id: string): Promise<{ error: string } | { ok: true }> {
+  // Outside the try: requireArea redirects by throwing, which must propagate.
+  const session = await requireArea("quoteSend");
+  // Returned, not thrown: a production build replaces a thrown action error's
+  // message with a generic one, and the reason (quiet hours, opted out, not
+  // approved) is exactly what the person pressing Send needs to read.
+  try {
+    await sendQuotationCore(id, session.userId);
+    return { ok: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not send on WhatsApp" };
+  }
+}
+
+async function sendQuotationCore(id: string, userId: string): Promise<void> {
+  const q = await prisma.quotation.findUnique({
+    where: { id },
+    include: { items: { select: { quantity: true } }, lead: { select: { customerName: true } } },
+  });
+  if (!q) throw new Error("Quotation not found.");
+  await assertSendable(q);
+  if (!q.leadId) {
+    throw new Error("Only a quotation linked to a lead can be sent from here — use Open WhatsApp chat instead.");
+  }
+
+  const template = await prisma.waTemplate.findUnique({ where: { name: QUOTATION_TEMPLATE } });
+  if (!template?.approved || !template.active) {
+    throw new Error(`The ${QUOTATION_TEMPLATE} WhatsApp template isn't approved yet — sync templates under WhatsApp → Templates.`);
+  }
+
+  // The frozen document is what the reviewer approved; freeze now if a
+  // review-free draft has none yet, so the customer gets a stable file.
+  if (!(await prisma.quotationDocument.findUnique({ where: { quotationId: id }, select: { id: true } }))) {
+    await freezeQuotationPdf(id);
+  }
+  const doc = await getQuotationPdf(id);
+  if (!doc) throw new Error("Quotation not found.");
+  const media = await createQuotationMedia(q.number, doc.pdf);
+  const headerMediaUrl = mediaUrl(media);
+  if (!headerMediaUrl) throw new Error("PUBLIC_BASE_URL is not set on the server, so WhatsApp can't fetch the PDF.");
+
+  const outcome = await sendWaMessage({
+    leadId: q.leadId,
+    templateId: template.id,
+    params: {
+      customer_name: q.customerName || q.lead?.customerName || "",
+      quotation_number: q.number,
+      brick_count: formatNumber(q.items.reduce((sum, it) => sum + it.quantity, 0)),
+    },
+    headerMediaUrl,
+  });
+
+  if (outcome.kind !== "sent") {
+    const reason =
+      outcome.kind === "deferred"
+        ? outcome.reason === "quiet_hours"
+          ? "It's within WhatsApp quiet hours — send again after they end."
+          : "This customer has reached today's WhatsApp message limit — send again tomorrow."
+        : outcome.kind === "stopped"
+          ? outcome.reason === "opt_out"
+            ? "This customer has opted out of WhatsApp messages."
+            : "This lead is already won or lost."
+          : outcome.reason;
+    await prisma.quotation.update({
+      where: { id },
+      data: { sendAttempts: { increment: 1 }, sendError: reason },
+    });
+    revalidatePath("/quotations/send");
+    throw new Error(reason);
+  }
+
+  const leadId = q.leadId;
+  await prisma.$transaction(async (tx) => {
+    await tx.quotation.update({
+      where: { id },
+      data: {
+        status: "sent",
+        sentAt: new Date(),
+        sentChannel: "whatsapp",
+        sentByUserId: userId,
+        sentMessageId: outcome.waMessageId,
+        sendAttempts: { increment: 1 },
+        sendError: "",
+      },
+    });
+    await triggerWaEvent(tx, "quote_sent", leadId, { quotationId: id });
+  });
+
+  revalidatePath("/quotations");
+  revalidatePath("/quotations/review");
+  revalidatePath("/quotations/send");
+  revalidatePath(`/quotations/${id}`);
+  revalidatePath(`/leads/${leadId}`);
 }
 
 export async function rejectQuotation(id: string) {
@@ -560,6 +680,7 @@ export async function acceptQuotation(id: string) {
     // it later writes nothing further.
     if (q.leadId) await syncLeadWonForQuotation(tx, q.leadId);
   });
+  await triggerWaEventSafely("quote_accepted", q.leadId, { quotationId: id });
 
   revalidatePath("/quotations");
   revalidatePath(`/quotations/${id}`);
@@ -625,6 +746,8 @@ export async function approvePaymentAction(paymentId: string, note?: string): Pr
     throw new Error("Only a manager or the owner can approve a payment.");
   }
   const result = await approveQuotationPayment(paymentId, session.userId, note);
+  const quote = await prisma.quotation.findUnique({ where: { id: result.quotationId }, select: { leadId: true } });
+  await triggerWaEventSafely("payment_approved", quote?.leadId, { quotationId: result.quotationId, paymentId });
   revalidatePayments(result.quotationId);
   revalidatePath(`/clients/${result.clientId}`);
   revalidatePath("/production");

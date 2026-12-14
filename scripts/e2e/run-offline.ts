@@ -39,6 +39,7 @@ import {
   coerceDate,
   normalizeStage,
   normalizeLeadPayload,
+  bestLabelMatch,
 } from "@/lib/leads-import";
 import { createHmac } from "crypto";
 
@@ -364,6 +365,21 @@ const TC_LI06 = tc(
   }
 );
 
+const TC_LI07 = tc("TC-LI-07", "Spoken brick size/construction maps to the right master row", () => {
+  const sizes = [{ label: '6"' }, { label: '6"H' }, { label: '8"' }];
+  const pick = (spoken: string) => bestLabelMatch(spoken, sizes)?.label;
+  eq('6" stays 6" (not the hollow 6"H)', pick('6"'), '6"');
+  eq("6 inch -> 6\"", pick("6 inch"), '6"');
+  eq('6"H -> 6"H', pick('6"H'), '6"H');
+  eq("6 inch hollow -> 6\"H (longest label inside the phrase)", pick("6 inch H"), '6"H');
+  eq("8 -> 8\"", pick("8"), '8"');
+  eq("an unknown size matches nothing", pick("10 inch"), undefined);
+  eq("blank matches nothing", pick(""), undefined);
+  const types = [{ label: "Room" }, { label: "Compound" }, { label: "Godown" }];
+  eq("compound wall -> Compound", bestLabelMatch("compound wall", types)?.label, "Compound");
+  eq("comp (unique partial) -> Compound", bestLabelMatch("comp", types)?.label, "Compound");
+});
+
 run("OFFLINE FLOW SUITE (features 1-5, no database required)", [
   TC_Q01,
   TC_Q02,
@@ -383,4 +399,5 @@ run("OFFLINE FLOW SUITE (features 1-5, no database required)", [
   TC_LI04,
   TC_LI05,
   TC_LI06,
+  TC_LI07,
 ]);

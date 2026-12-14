@@ -148,7 +148,7 @@ One admin page, `/credits`, added to the Automation group in Settings.
   Guards: integer 1–100,000 paise/hr; `at` within ±5 min of RD's clock
   (replay window); `at` must be newer than the latest rate (409 `stale_rate`,
   no rollback); re-posting the current price is idempotent.
-- Adjustments are owner/admin-only, note required.
+- Adjustments: owner, admin or manager (same `requireAdmin` gate as the page), note required.
 - Ledger table shows last 50 rows with kind, signed amount, seconds and note.
 
 Access: `requireAdmin()` — owner, admin or manager (the house `isAdmin`

@@ -363,6 +363,10 @@ model Settings {
   /// worse than no quote, because someone has to notice before it is sent.
   autoQuoteRequiresZone Boolean @default(true)
 
+  /// Owner-set limits for the dashboard's "High risk" alerts, keyed by
+  /// lib/alerts.ts ALERT_LIMITS. 0 or missing = that alert is off.
+  alertLimits Json @default("{}")
+
   /// off | round-robin — how a newly ingested lead gets an owner.
   leadAutoAssign Boolean @default(false)
 
@@ -1452,20 +1456,79 @@ model WaTemplate {
   approved      Boolean  @default(false)
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
+  /// Named body placeholders ({{customer_name}} -> "customer_name"), filled
+  /// at send time. Synced from WASI.
+  params        String[] @default([])
+  /// NONE | TEXT | IMAGE | VIDEO | DOCUMENT. A media header needs a file URL at send time.
+  headerType    String   @default("NONE")
+  /// Template text with {{placeholders}}, synced from WASI, for the flow preview.
+  body          String   @default("")
 
   steps    WaSequenceStep[]
   messages WaMessage[]
 }
 
+// A file WhatsApp fetches by URL: a video uploaded in the CRM (kind "video",
+// no expiry) or a copy of a quotation PDF for one send (kind "quotation",
+// expires). Bytes live in the row like QuotationDocument: no object storage.
+// Served without login at /api/v1/wa-media/<token>/<name>, so the token is
+// the only secret and is rotated whenever the file is replaced.
+model WaMedia {
+  id           String    @id @default(cuid())
+  kind         String // video | quotation
+  name         String
+  mimeType     String
+  byteSize     Int
+  sha256       String
+  data         Bytes
+  token        String    @unique
+  expiresAt    DateTime?
+  uploadedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  steps WaSequenceStep[]
+
+  @@index([kind])
+}
+
+// A chatbot rule: when a customer's incoming WhatsApp message matches, reply
+// with this text. Free text is allowed because the reply goes out inside the
+// 24-hour window the customer's own message just opened. Rules are tried in
+// sortOrder; the first match wins. matchType "any" is the fallback reply.
+model WaAutoReply {
+  id        String   @id @default(cuid())
+  name      String
+  /// contains | exact | any
+  matchType String   @default("contains")
+  /// Lower-cased keywords (Tamil or English); any one matching is enough.
+  keywords  String[] @default([])
+  replyText String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, sortOrder])
+}
+
 // A named nurture sequence, optionally auto-triggered when a lead enters a
 // given pipeline stage.
 model WaSequence {
-  id             String     @id @default(cuid())
-  name           String     @unique
-  triggerStageId String?
-  triggerStage   LeadStage? @relation(fields: [triggerStageId], references: [id])
-  active         Boolean    @default(true)
-  createdAt      DateTime   @default(now())
+  id                 String     @id @default(cuid())
+  name               String     @unique
+  triggerStageId     String?
+  triggerStage       LeadStage? @relation(fields: [triggerStageId], references: [id])
+  /// Enroll when staff send a quotation on WhatsApp (not when the lead merely
+  /// reaches "Quoted", which happens as soon as a quotation is drafted).
+  triggerOnQuoteSent Boolean    @default(false) // deprecated: copied into triggerEvent; drop once confirmed unused
+  /// Business event that starts the flow: quote_sent | quote_accepted |
+  /// payment_approved | delivery_done. Null = stage trigger or manual.
+  triggerEvent       String?
+  /// Sales flows stop once the lead is won/lost; after-sale flows turn this off.
+  stopOnWonLost      Boolean    @default(true)
+  active             Boolean    @default(true)
+  createdAt          DateTime   @default(now())
 
   steps       WaSequenceStep[]
   enrollments WaEnrollment[]
@@ -1479,6 +1542,12 @@ model WaSequenceStep {
   delayMinutes Int // minutes after enrollment (step 1) or after the previous step fires
   templateId   String
   template     WaTemplate @relation(fields: [templateId], references: [id])
+  /// The file for a template with a media header (the quotation videos).
+  mediaId      String?
+  media        WaMedia?   @relation(fields: [mediaId], references: [id])
+  /// placeholder -> { field: "quotation_number" } | { text: "20" }. Unlisted
+  /// placeholders fall back to the field of the same name.
+  paramMap     Json       @default("{}")
 
   enrollments WaEnrollment[]
 
@@ -1498,6 +1567,9 @@ model WaEnrollment {
   status        String          @default("active") // active | completed | stopped
   stopReason    String? // opt_out | replied | stage | manual
   nextRunAt     DateTime?
+  /// What started this run (quotationId / paymentId / deliveryId), so step
+  /// params resolve against that record rather than whatever is latest.
+  context       Json?
   // Claim fields: a tick sets both atomically via a guarded updateMany so two
   // overlapping cron invocations can't both process the same row. Always
   // cleared in a try/finally, with a >10min-old claim reclaimable as a
@@ -1526,6 +1598,7 @@ model WaMessage {
   enrollment   WaEnrollment? @relation(fields: [enrollmentId], references: [id])
   templateId   String?
   template     WaTemplate?   @relation(fields: [templateId], references: [id])
+  autoReplyId  String? // set on a chatbot reply (WaAutoReply.id); such replies skip the daily cap
   direction    String // out | in
   waMessageId  String?       @unique
   status       String        @default("queued") // queued | sent | delivered | read | failed

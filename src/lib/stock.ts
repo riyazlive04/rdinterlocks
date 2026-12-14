@@ -25,3 +25,8 @@ export const stageLabel: Record<Stage, string> = {
   curing: "Curing",
   ready: "Ready",
 };
+
+/** Average bricks made per cement bag, rounded; null when no bags were used (no ÷0). */
+export function bricksPerBag(bricks: number, bags: number): number | null {
+  return bags > 0 ? Math.round(bricks / bags) : null;
+}

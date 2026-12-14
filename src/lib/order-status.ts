@@ -40,12 +40,18 @@ export function isOrderOpen(status: string) {
 
 
 
+// Older rows still carry the pre-2026-11 spellings; read them as their
+// current meaning. Anything unknown is shown as-is, never as "Cancelled".
+const LEGACY_STATUS: Record<string, string> = { open: "active", partial: "active", complete: "completed" };
+
 export function orderStatusLabel(status: string) {
-  return ORDER_STATUSES.find((s) => s.key === status)?.label ?? "Cancelled";
+  const key = LEGACY_STATUS[status] ?? status;
+  return ORDER_STATUSES.find((s) => s.key === key)?.label ?? status;
 }
 
 export function orderStatusTone(status: string) {
-  return ORDER_STATUSES.find((s) => s.key === status)?.tone ?? "slate";
+  const key = LEGACY_STATUS[status] ?? status;
+  return ORDER_STATUSES.find((s) => s.key === key)?.tone ?? "slate";
 }
 
 /**
@@ -72,7 +78,7 @@ export function deriveOrderStatus(o: {
   if (o.deliveredQty > 0) return "active";
   // Nothing delivered: an order the office already marked completed by hand
   // (the common case when deliveries aren't logged row by row) keeps that.
-  if (o.current === "completed") return "completed";
+  if (o.current === "completed" || o.current === "complete") return "completed";
   const due = o.expectedDeliveryDate ?? o.date;
   return due > (o.now ?? new Date()) ? "upcoming" : "active";
 }

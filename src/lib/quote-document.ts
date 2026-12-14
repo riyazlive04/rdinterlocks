@@ -28,6 +28,12 @@ function ddmmyyyy(d: Date): string {
   return `${dd} / ${mm} / ${d.getFullYear()}`;
 }
 
+/** A PNG from public/quote/ (images extracted from the owner's template) as a data URL; null if missing. */
+function quoteAsset(name: string): string | null {
+  const file = path.join(process.cwd(), "public", "quote", name);
+  return fs.existsSync(file) ? `data:image/png;base64,${fs.readFileSync(file).toString("base64")}` : null;
+}
+
 function splitLines(s: string): string[] {
   return s
     .split("\n")
@@ -52,10 +58,7 @@ export async function buildQuotationPdfHtml(quotationId: string): Promise<string
 
   const settings = await prisma.settings.findUnique({ where: { id: "default" } });
 
-  const pngLogo = path.join(process.cwd(), "public", "logo.png");
-  const logoDataUrl = fs.existsSync(pngLogo)
-    ? `data:image/png;base64,${fs.readFileSync(pngLogo).toString("base64")}`
-    : null;
+  const logoDataUrl = quoteAsset("logo.png");
 
   const items: QuoteItemRow[] = quotation.items.map((it) => ({
     nameEn: quoteItemName(it.brickSize, "en", it.transportOnly),
@@ -96,8 +99,11 @@ export async function buildQuotationPdfHtml(quotationId: string): Promise<string
     clientScopeEn: splitLines(settings?.quoteClientScopeEn ?? ""),
     clientScopeTa: splitLines(settings?.quoteClientScopeTa ?? ""),
     paymentLine: settings?.quoteUpiId ? `Gpay / Phonepe : ${settings.quoteUpiId}` : "",
-    upiQrDataUrl: qr,
+    // No UPI ID in Settings -> the QR from the owner's 2026 template, which
+    // pays dharansolars@okaxis (confirmed by the owner, 2026-12-02).
+    upiQrDataUrl: qr ?? quoteAsset("upi-qr.png"),
     signatureImageDataUrl: settings?.quoteSignatureImage || null,
+    signatureStampDataUrl: quoteAsset("signature.png"),
   });
 }
 

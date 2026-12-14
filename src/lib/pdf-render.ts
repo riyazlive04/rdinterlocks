@@ -59,7 +59,13 @@ async function launchBrowser(): Promise<Browser> {
     executablePath: resolveLocalExecutablePath(),
     headless: true,
     userDataDir: profileDir,
-    args: ["--no-first-run", "--no-default-browser-check", "--disable-extensions"],
+    args: [
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      // Docker (self-hosted VPS) runs Chromium as root, which Chrome refuses without this.
+      ...(process.env.CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
+    ],
   });
 }
 

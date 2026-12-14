@@ -438,11 +438,27 @@ export function normalizeLeadPayload(body: Record<string, unknown>): NormalizeRe
 // Spoken text won't be an id, so match it against the admin's master lists on a
 // best-effort basis. A miss is fine — the free text is kept either way and the
 // office can pick the right size when converting the lead.
-function looseMatch(spoken: string, candidate: string): boolean {
-  const a = spoken.toLowerCase().replace(/inches|inch|["'”“]/g, "").replace(/[^a-z0-9]/g, "");
-  const b = candidate.toLowerCase().replace(/inches|inch|["'”“]/g, "").replace(/[^a-z0-9]/g, "");
-  if (!a || !b) return false;
-  return a === b || a.includes(b) || b.includes(a);
+const squashSpoken = (v: string) =>
+  v.toLowerCase().replace(/inches|inch|["'”“]/g, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * The master-data row a spoken value names, or undefined.
+ *
+ * Exact match wins. Otherwise the longest label CONTAINED in what was said
+ * ("6 inch hollow" → 6"H). A label that merely contains the spoken text is
+ * used only when it is the sole candidate: `6"` must not become 6"H just
+ * because "6h" contains "6" — that priced every 6" call as the hollow brick.
+ */
+export function bestLabelMatch<T extends { label: string }>(spoken: string, rows: T[]): T | undefined {
+  const a = squashSpoken(spoken);
+  if (!a) return undefined;
+  const keyed = rows.map((r) => ({ r, b: squashSpoken(r.label) })).filter((x) => x.b);
+  const exact = keyed.find((x) => x.b === a);
+  if (exact) return exact.r;
+  const inside = keyed.filter((x) => a.includes(x.b)).sort((x, y) => y.b.length - x.b.length);
+  if (inside.length) return inside[0].r;
+  const around = keyed.filter((x) => x.b.includes(a));
+  return around.length === 1 ? around[0].r : undefined;
 }
 
 async function resolveMasterData(brickType: string, constructionType: string) {
@@ -451,13 +467,11 @@ async function resolveMasterData(brickType: string, constructionType: string) {
     constructionType ? prisma.constructionType.findMany({ select: { id: true, name: true } }) : [],
   ]);
 
-  // Prefer the longest matching label so "6H" beats "6" for `6"H`.
-  const size = sizes
-    .filter((s) => looseMatch(brickType, s.label))
-    .sort((a, b) => b.label.length - a.label.length)[0];
-  const type = types
-    .filter((t) => looseMatch(constructionType, t.name))
-    .sort((a, b) => b.name.length - a.name.length)[0];
+  const size = bestLabelMatch(brickType, sizes);
+  const type = bestLabelMatch(
+    constructionType,
+    types.map((t) => ({ id: t.id, label: t.name }))
+  );
 
   return { brickSizeId: size?.id ?? null, constructionTypeId: type?.id ?? null };
 }

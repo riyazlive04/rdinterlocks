@@ -12,6 +12,7 @@ import {
 } from "@/lib/allocation";
 import { applyStockDeltas, readyBatchWhere, recomputeOrderStatus, stockDeltasFor } from "@/lib/delivery-sync";
 import { CLOSED_ORDER_STATUSES } from "@/lib/order-status";
+import { triggerWaEventSafely } from "@/lib/lead-stage";
 
 // ─── Clients ──────────────────────────────────────────────────────────
 
@@ -647,10 +648,19 @@ export async function updateDelivery(id: string, input: z.input<typeof deliveryE
 // Mark (or unmark) a delivery as done — used by the evening deliveries review.
 export async function setDeliveryDone(id: string, done: boolean) {
   await requireAnyArea(["sales", "deliveries"]);
-  await prisma.delivery.update({
-    where: { id },
+  // Only the not-done → done change starts "delivery done" flows, so a second
+  // click doesn't restart them.
+  const changed = await prisma.delivery.updateMany({
+    where: { id, completedAt: done ? null : { not: null } },
     data: { completedAt: done ? new Date() : null },
   });
+  if (done && changed.count === 1) {
+    const d = await prisma.delivery.findUnique({
+      where: { id },
+      select: { order: { select: { quotation: { select: { leadId: true } } } } },
+    });
+    await triggerWaEventSafely("delivery_done", d?.order.quotation?.leadId, { deliveryId: id });
+  }
   revalidatePath("/deliveries");
 }
 

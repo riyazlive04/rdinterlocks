@@ -5,6 +5,7 @@ import { Avatar, Button, Card, Field, Input, Select } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatISODate } from "@/lib/format";
 import { distributeInt } from "@/lib/distribute";
+import { AddTipperInline } from "../../tipper/add-tipper";
 
 type WorkerType = "loader" | "operator" | "employee";
 type WorkerOption = { type: WorkerType; id: string; name: string };
@@ -25,7 +26,7 @@ type OrderOption = {
   pending: number;
   sizes: string[];
 };
-type TipperOption = { id: string; name: string; ownership: string };
+type TipperOption = { id: string; name: string; ownership: string; vendorName: string | null };
 type VendorOption = { id: string; name: string };
 type ChargeLine = {
   name: string;
@@ -73,7 +74,7 @@ export function LoadingMultiForm({
   priceFor,
   clients,
   orders,
-  tippers,
+  tippers: initialTippers,
   vendors,
   onSubmit,
 }: {
@@ -120,6 +121,7 @@ export function LoadingMultiForm({
   const [payNowMethod, setPayNowMethod] = useState<"cash" | "gpay" | "bank" | "upi" | "cheque">("cash");
   const [vehicleRequested, setVehicleRequested] = useState<string>("");
 
+  const [tippers, setTippers] = useState(initialTippers);
   const [tipperId, setTipperId] = useState<string>("");
   const [tipperCharge, setTipperCharge] = useState<number>(0);
   const [charges, setCharges] = useState<ChargeLine[]>([]);
@@ -742,10 +744,18 @@ export function LoadingMultiForm({
               <option value="">- none -</option>
               {tippers.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.ownership === "own" ? "RD" : "vendor"})
+                  {t.name} ({t.ownership === "own" ? "RD" : t.vendorName ?? "vendor"})
                 </option>
               ))}
             </Select>
+            <AddTipperInline
+              vendors={vendors}
+              existingNames={tippers.map((t) => t.name)}
+              onAdded={(t) => {
+                setTippers((l) => [...l, t].sort((a, b) => a.name.localeCompare(b.name)));
+                setTipperId(t.id);
+              }}
+            />
           </Field>
           {tipperId && (
             <Field label="Shifting / rent charge (₹)" hint="Enter the amount once">

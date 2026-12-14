@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
+import { EVENT_PREFIX, FLOW_EVENTS } from "@/lib/wa-trigger";
 import { SequenceList } from "./sequence-list";
 import { createWaSequence, updateWaSequence, deleteWaSequence } from "../actions";
 
@@ -22,8 +23,8 @@ export default async function WaSequencesPage() {
   return (
     <>
       <PageHeader
-        title="WhatsApp sequences"
-        sub="Ordered steps of approved templates, optionally auto-triggered when a lead enters a stage"
+        title="Automation flows"
+        sub="Messages sent automatically when something happens — a stage change, a quotation, a payment or a delivery"
         back="/whatsapp"
       />
       <SequenceList
@@ -31,8 +32,11 @@ export default async function WaSequencesPage() {
           id: s.id,
           name: s.name,
           active: s.active,
-          triggerStageId: s.triggerStageId,
-          triggerStageName: s.triggerStage?.name ?? null,
+          triggerStageId: s.triggerEvent ? EVENT_PREFIX + s.triggerEvent : s.triggerStageId,
+          triggerStageName: s.triggerEvent
+            ? (FLOW_EVENTS.find((e) => e.key === s.triggerEvent)?.label ?? s.triggerEvent)
+            : (s.triggerStage?.name ?? null),
+          stopOnWonLost: s.stopOnWonLost,
           stepCount: s._count.steps,
           activeEnrollments: s.enrollments.length,
         }))}

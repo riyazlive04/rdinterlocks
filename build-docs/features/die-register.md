@@ -27,8 +27,9 @@ carries a working `/die` screen (`page.tsx`, `die-view.tsx`, `actions.ts`) and
 essentially verbatim; what it is missing is security, which is the real work
 of this feature.
 
-**`Die.code` is derived, not typed** — `Die N` from the row count, so a busy
-day cannot produce gaps or duplicates.
+**`Die.code` is derived, not typed** — `Die N` from the highest existing
+number + 1 (`lib/die-code.ts`), inside the purchase's transaction. A deleted
+die leaves a gap rather than a repeat; the unique index refuses any clash.
 
 **Side lifecycle**, the whole model:
 - Create → side 1 opened automatically at the purchase date.
@@ -105,11 +106,12 @@ Nav entry under **Make**.
 
 - **DIE-01** A new die is `Die N` by purchase order, with side 1 open from the
   purchase date.
-- **DIE-02** Codes never collide or skip, including across deletes.
+- **DIE-02** Codes never collide, including across deletes (a delete leaves a gap).
 - **DIE-03** Flipping closes side 1 and opens side 2 on the same date; a
   second flip is refused.
 - **DIE-04** Retiring closes every open side.
-- **DIE-05** Reopening clears `endedAt` on that face.
+- **DIE-05** Reopening clears `endedAt` on that face, and is refused while
+  another face of the same die is running.
 - **DIE-06** A costed purchase creates exactly one `CashEntry` + `Expense`
   under "Mould (Die)"; a zero-cost one creates neither.
 - **DIE-07** Deleting a costed die removes the die, its usages, the expense

@@ -7,12 +7,16 @@ import { createTipper, updateTipper, deleteTipper } from "../actions";
 export default async function TippersPage() {
   await requireAdmin();
   const [rows, vendors] = await Promise.all([
-    prisma.tipper.findMany({ where: { active: true }, include: { vendor: true } }),
-    prisma.vendor.findMany({ where: { active: true } }),
+    prisma.tipper.findMany({ where: { active: true }, include: { vendor: true }, orderBy: { name: "asc" } }),
+    prisma.vendor.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
   return (
     <>
-      <PageHeader title="Tippers" sub="Own RD trucks + vendor-owned trucks (e.g. AVM)" back="/settings" />
+      <PageHeader
+        title="Tippers & lorries"
+        sub="Every vehicle that carries loads: own RD trucks and vendor-owned ones (e.g. AVM). A vendor is the owner; add each of their vehicles here."
+        back="/settings"
+      />
       <MasterList
         rows={rows.map((r) => ({
           id: r.id,
@@ -24,7 +28,7 @@ export default async function TippersPage() {
           emiAmount: r.emiAmount,
         }))}
         fields={[
-          { type: "text", key: "name", label: "Name", required: true, placeholder: "RD Tipper" },
+          { type: "text", key: "name", label: "Name", required: true, placeholder: "RD Tipper / Mohan lorry" },
           { type: "text", key: "plate", label: "Plate" },
           {
             type: "select",
@@ -74,7 +78,7 @@ export default async function TippersPage() {
           "use server";
           await deleteTipper(id);
         }}
-        addLabel="Add tipper"
+        addLabel="Add tipper / lorry"
       />
     </>
   );

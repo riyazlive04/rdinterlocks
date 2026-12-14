@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireArea } from "@/lib/auth";
+import { requireAnyArea, requireArea } from "@/lib/auth";
 import { nextBatchCode } from "@/lib/delivery-sync";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -221,4 +221,29 @@ export async function deleteTipperLoad(id: string) {
   revalidatePath("/cash");
   revalidatePath("/production");
   revalidatePath("/");
+}
+
+const newTipperSchema = z.object({
+  name: z.string().trim().min(1),
+  plate: z.string().trim().optional(),
+  ownership: z.enum(["own", "vendor"]),
+  vendorId: z.string().optional(),
+});
+
+// Same create as settings' createTipper, but gated on the screens that record
+// loads (not admin-only) so whoever records a trip can add the vehicle there.
+export async function addTipper(input: z.infer<typeof newTipperSchema>) {
+  await requireAnyArea(["tipper", "loading"]);
+  const p = newTipperSchema.parse(input);
+  // A rented vehicle with no vendor would never show up in AVM's rent totals.
+  const vendor =
+    p.ownership === "vendor"
+      ? await prisma.vendor.findFirst({ where: { id: p.vendorId ?? "", active: true } })
+      : null;
+  if (p.ownership === "vendor" && !vendor) throw new Error("Pick the vendor who owns it");
+  const t = await prisma.tipper.create({
+    data: { name: p.name, plate: p.plate || null, ownership: p.ownership, vendorId: vendor?.id ?? null },
+  });
+  revalidatePath("/settings/tippers");
+  return { id: t.id, name: t.name, ownership: t.ownership, vendorName: vendor?.name ?? null };
 }

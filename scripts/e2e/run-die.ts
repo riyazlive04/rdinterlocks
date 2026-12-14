@@ -24,6 +24,7 @@ import { prisma } from "@/lib/db";
 import { can, DEFAULT_AREAS_BY_ROLE } from "@/lib/access";
 import { isFullAccess } from "@/lib/roles";
 import { categoryIdByName } from "@/lib/expense-category";
+import { nextDieCode } from "@/lib/die-code";
 
 const url = process.env.DATABASE_URL ?? "";
 const isLocal = /@(localhost|127\.0\.0\.1|host\.docker\.internal)[:/]/.test(url);
@@ -184,6 +185,18 @@ const codes = tc("DIE-02", "die codes do not collide or skip", async () => {
     clash = true;
   }
   ok("the database refuses a duplicate code", clash);
+
+  // The real numbering (createDie uses nextDieCode). Far above any real die so
+  // the max is ours. Text order would rank "Die 99998" above "Die 100000",
+  // and count + 1 repeated a code after a delete.
+  const hi = ["Die 99998", "Die 99999", "Die 100000"];
+  try {
+    for (const code of hi) await prisma.die.create({ data: { code, notes: TAG } });
+    await prisma.die.delete({ where: { code: "Die 99999" } }); // delete one in the middle
+    eq("next code after a delete is max + 1, numerically", await nextDieCode(), "Die 100001");
+  } finally {
+    await prisma.die.deleteMany({ where: { code: { in: hi } } });
+  }
 });
 
 /** AC DIE-06 / DIE-07: the money a die purchase books, and unwinds. */

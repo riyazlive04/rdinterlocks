@@ -4,6 +4,11 @@ import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
+// Relative Location: req.url carries the server's own host (localhost:3000
+// behind ngrok or a reverse proxy), so an absolute redirect sent the browser
+// off-site. The browser resolves a relative one against the address it used.
+const seeOther = (path: string) => new NextResponse(null, { status: 303, headers: { Location: path } });
+
 // Classic form-POST login. Setting the session cookie directly on a redirect
 // response here is the most reliable path in every browser — unlike a Server
 // Action that sets a cookie and then redirect()s, where Chrome may render the
@@ -17,7 +22,7 @@ export async function POST(req: Request) {
   // Both fields, not just the password. A blank name used to reach
   // verifyLogin's password-only path and match against every active user.
   if (!name || !password) {
-    return NextResponse.redirect(new URL("/login?error=missing", req.url), 303);
+    return seeOther("/login?error=missing");
   }
 
   // Staff passwords can be 4 characters and login names are first names, so an
@@ -26,16 +31,16 @@ export async function POST(req: Request) {
   const ipOk = rateLimit(`login:ip:${clientIp(req.headers)}`, 30, LOGIN_WINDOW_MS).ok;
   const nameOk = rateLimit(`login:name:${name.toLowerCase()}`, 10, LOGIN_WINDOW_MS).ok;
   if (!ipOk || !nameOk) {
-    return NextResponse.redirect(new URL("/login?error=locked", req.url), 303);
+    return seeOther("/login?error=locked");
   }
 
   const session = await verifyLogin(name, password);
   if (!session) {
-    return NextResponse.redirect(new URL("/login?error=invalid", req.url), 303);
+    return seeOther("/login?error=invalid");
   }
 
   const token = await signSession(session);
-  const res = NextResponse.redirect(new URL("/", req.url), 303);
+  const res = seeOther("/");
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
   return res;
 }

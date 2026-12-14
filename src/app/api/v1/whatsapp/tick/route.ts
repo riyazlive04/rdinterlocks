@@ -3,6 +3,9 @@ import { randomUUID } from "crypto";
 import { authenticateCron } from "@/lib/cron-auth";
 import { prisma } from "@/lib/db";
 import { sendWaMessage } from "@/lib/whatsapp-send";
+import { mediaUrl } from "@/lib/wa-media";
+import { fillParams, type ParamMap } from "@/lib/wa-trigger";
+import { resolveFlowValues, type FlowContext } from "@/lib/wa-fields";
 
 // POST /api/v1/whatsapp/tick
 //
@@ -25,8 +28,8 @@ export const dynamic = "force-dynamic";
 
 const BATCH_SIZE = 25;
 const STALE_CLAIM_MS = 10 * 60 * 1000;
-const REFUSED_BACKOFF_MS = 60 * 60 * 1000; // e.g. template not yet approved
-const FAILED_BACKOFF_MS = 30 * 60 * 1000; // e.g. transient Graph API error
+const REFUSED_BACKOFF_MS = 60 * 60 * 1000; // e.g. template not yet approved, video missing
+const FAILED_BACKOFF_MS = 30 * 60 * 1000; // e.g. transient WASI error
 
 /**
  * Vercel Cron invokes its target with GET, not POST — a cron entry pointed at
@@ -71,8 +74,15 @@ export async function POST(req: NextRequest) {
   const rows = await prisma.waEnrollment.findMany({
     where: { claimToken },
     include: {
-      currentStep: true,
-      sequence: { include: { steps: { orderBy: { stepOrder: "asc" } } } },
+      currentStep: { include: { media: { select: { token: true, name: true } }, template: { select: { params: true } } } },
+      sequence: {
+        include: {
+          steps: {
+            orderBy: { stepOrder: "asc" },
+            include: { media: { select: { token: true, name: true } }, template: { select: { params: true } } },
+          },
+        },
+      },
     },
   });
 
@@ -102,10 +112,15 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
+      // Read at send time, so a quotation revised mid-flow is described as it is now.
+      const values = await resolveFlowValues(enrollment.leadId, (enrollment.context ?? {}) as FlowContext);
       const outcome = await sendWaMessage({
         leadId: enrollment.leadId,
         templateId: step.templateId,
         enrollmentId: enrollment.id,
+        params: fillParams(step.template.params, step.paramMap as ParamMap, values),
+        headerMediaUrl: step.media ? mediaUrl(step.media) : null,
+        ignoreWonLost: !enrollment.sequence.stopOnWonLost,
       });
 
       switch (outcome.kind) {

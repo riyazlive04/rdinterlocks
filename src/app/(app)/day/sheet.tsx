@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { Avatar, Button, Card, Field, Input, Select } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatISODate } from "@/lib/format";
+import { bricksPerBag } from "@/lib/stock";
 
 type Row = {
   brickSizeId: string;
@@ -234,7 +235,7 @@ export function DaySheet({
                   onChange={(e) => setRow(i, { ratePerBrick: Number(e.target.value || 0) })}
                 />
               </Field>
-              <Field label="Cement">
+              <Field label="Cement" hint={`${bricksPerBag(r.brickCount || 0, r.cementBagsUsed || 0) ?? "-"} bricks/bag`}>
                 <Input
                   type="number"
                   step="0.5"
@@ -287,7 +288,8 @@ export function DaySheet({
         <div className="max-w-screen-xl mx-auto flex items-center justify-between gap-3">
           <div className="text-[12px] text-slate-600 hidden sm:block">
             {rows.length} {rows.length === 1 ? "batch" : "batches"} · {formatNumber(totals.bricks)} bricks ·{" "}
-            {totals.cement.toFixed(1)} cement · {formatINR(totals.wage)} salary
+            {totals.cement.toFixed(1)} cement · avg {bricksPerBag(totals.bricks, totals.cement) ?? "-"} bricks/bag ·{" "}
+            {formatINR(totals.wage)} salary
           </div>
           <Button onClick={submit} disabled={isPending} variant="primary" size="lg" className="ml-auto">
             {isPending ? "Saving…" : `Save ${rows.length} ${rows.length === 1 ? "entry" : "entries"}`}

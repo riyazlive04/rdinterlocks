@@ -177,7 +177,7 @@ export async function moveLeadStage(input: z.infer<typeof moveStageSchema>) {
     });
     if (destination.isWon || destination.isLost) {
       await tx.waEnrollment.updateMany({
-        where: { leadId, status: "active" },
+        where: { leadId, status: "active", sequence: { stopOnWonLost: true } },
         data: { status: "stopped", stopReason: "stage" },
       });
     } else {
@@ -429,7 +429,7 @@ export async function logLeadActivity(
         });
         if (destination.isWon || destination.isLost) {
           await tx.waEnrollment.updateMany({
-            where: { leadId, status: "active" },
+            where: { leadId, status: "active", sequence: { stopOnWonLost: true } },
             data: { status: "stopped", stopReason: "stage" },
           });
         } else {

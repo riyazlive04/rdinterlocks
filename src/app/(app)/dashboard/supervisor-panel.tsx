@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Session } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { readyBatchWhere } from "@/lib/delivery-sync";
+import { bricksPerBag } from "@/lib/stock";
 import { Card, PageHeader, Pill, StatCard } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatLongDate, startOfDay, endOfDay } from "@/lib/format";
@@ -175,7 +176,7 @@ export default async function SupervisorPanel({ session }: { session: Session })
         <StatCard
           label="Produced today"
           value={formatNumber(todayTotals._sum.brickCount ?? 0)}
-          sub={`${todayTotals._sum.damagedCount ?? 0} damaged · ${(todayTotals._sum.cementBagsUsed ?? 0).toFixed(1)} bags`}
+          sub={`${todayTotals._sum.damagedCount ?? 0} damaged · ${(todayTotals._sum.cementBagsUsed ?? 0).toFixed(1)} bags · avg ${bricksPerBag(todayTotals._sum.brickCount ?? 0, todayTotals._sum.cementBagsUsed ?? 0) ?? "-"}/bag`}
           tone="ink"
         />
         <StatCard
@@ -329,7 +330,7 @@ export default async function SupervisorPanel({ session }: { session: Session })
                       {e.shift === "night" ? "Night" : "Day"} shift
                       {e.machine ? ` · ${e.machine.name}` : ""}
                       {e.damagedCount > 0 ? ` · ${e.damagedCount} damaged` : ""}
-                      {` · ${e.cementBagsUsed.toFixed(1)} bags`}
+                      {` · ${e.cementBagsUsed.toFixed(1)} bags · ${bricksPerBag(e.brickCount, e.cementBagsUsed) ?? "-"}/bag`}
                     </div>
                   </div>
                   {/* Wages are money, so they follow the revenue gate like

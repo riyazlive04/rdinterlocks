@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { Card, PageHeader, Pill, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatShortDate, formatISODate, startOfDay } from "@/lib/format";
-import { stageForAge, stageLabel } from "@/lib/stock";
+import { bricksPerBag, stageForAge, stageLabel } from "@/lib/stock";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { Pagination } from "@/components/pagination";
 import { DeleteButton } from "./delete-button";
@@ -67,7 +67,7 @@ export default async function ProductionPage({
         }
       />
 
-      <div className="grid sm:grid-cols-3 gap-3 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <Card padding="tight">
           <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
             Total bricks
@@ -79,6 +79,14 @@ export default async function ProductionPage({
             Cement bags
           </div>
           <div className="num display text-xl font-bold mt-0.5">{totals.cement.toFixed(1)}</div>
+        </Card>
+        <Card padding="tight">
+          <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
+            Avg bricks / bag
+          </div>
+          <div className="num display text-xl font-bold mt-0.5">
+            {formatNumber(bricksPerBag(totals.bricks, totals.cement) ?? 0)}
+          </div>
         </Card>
         <Card padding="tight">
           <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
@@ -119,6 +127,7 @@ export default async function ProductionPage({
                   <Th align="right">Bricks</Th>
                   <Th align="right">Damaged</Th>
                   <Th align="right">Cement</Th>
+                  <Th align="right">Bricks/bag</Th>
                   <Th>Operators</Th>
                   <Th align="right">Salary</Th>
                   <Th>Batch</Th>
@@ -145,6 +154,9 @@ export default async function ProductionPage({
                       {e.damagedCount > 0 ? formatNumber(e.damagedCount) : "-"}
                     </Td>
                     <Td align="right" className="num">{e.cementBagsUsed.toFixed(1)}</Td>
+                    <Td align="right" className="num">
+                      {bricksPerBag(e.brickCount, e.cementBagsUsed) ?? "-"}
+                    </Td>
                     <Td className="text-[12px] text-slate-600">
                       {e.shares.map((s) => s.operator.name.split(" ")[0]).join(", ")}
                     </Td>

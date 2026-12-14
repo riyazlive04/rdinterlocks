@@ -29,10 +29,12 @@ const OUT_DIR = path.join(os.tmpdir(), "rd-quote-pdf-tests");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function makeItems(n: number): QuoteItemRow[] {
+  // Labels in the form real BrickSize rows use (prisma/seed.ts: '6"', '8"'),
+  // which is what the template's two-line item cell is sized for.
   const sizes = [
-    { label: "8 Inch", dimensions: "10.5*5*6" },
-    { label: "6 Inch", dimensions: "10.5*4*6" },
-    { label: "4 Inch", dimensions: "10.5*3*6" },
+    { label: '8"', dimensions: "10.5*5*8" },
+    { label: '6"', dimensions: "10.5*5*6" },
+    { label: '4"', dimensions: "10.5*5*4" },
   ];
   return Array.from({ length: n }, (_, i) => {
     const size = sizes[i % sizes.length];

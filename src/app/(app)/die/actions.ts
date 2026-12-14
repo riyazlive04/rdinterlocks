@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { nextDieCode } from "@/lib/die-code";
 import { requireArea } from "@/lib/auth";
 import { can } from "@/lib/access";
 import { isFullAccess } from "@/lib/roles";
@@ -22,13 +23,6 @@ import { categoryIdByName } from "@/lib/expense-category";
 // enough. Money is not: a costed purchase writes a CashEntry + Expense,
 // and deleting a die removes them, so those two carry stricter gates.
 
-// Dies are numbered in the order they are bought: Die 1, Die 2, Die 3…
-// The number is derived rather than typed so the sequence can't develop gaps
-// or duplicates on a busy day.
-async function nextCode() {
-  const count = await prisma.die.count();
-  return `Die ${count + 1}`;
-}
 
 const createSchema = z.object({
   purchasedAt: z.string(),
@@ -61,46 +55,50 @@ export async function createDie(input: z.infer<typeof createSchema>) {
   }
 
   const date = new Date(p.purchasedAt);
-  const code = await nextCode();
+  const categoryId = p.cost > 0 ? await categoryIdByName("Mould (Die)", 11) : null;
 
-  let expenseId: string | null = null;
-  if (p.cost > 0) {
-    const entry = await prisma.cashEntry.create({
-      data: {
-        date,
-        amount: p.cost,
-        direction: "out",
-        source: "expense",
-        category: "Mould (Die)",
-        title: `${code} - new die`,
-        method: p.method,
-        expense: {
-          create: {
-            date,
-            categoryId: await categoryIdByName("Mould (Die)", 11),
-            title: `${code} - new die`,
-            amount: p.cost,
-            vendorId: p.vendorId || null,
-            notes: p.notes?.trim() || null,
+  // One transaction: the cash-out and the die land together or not at all.
+  await prisma.$transaction(async (tx) => {
+    const code = await nextDieCode(tx);
+    let expenseId: string | null = null;
+    if (p.cost > 0) {
+      const entry = await tx.cashEntry.create({
+        data: {
+          date,
+          amount: p.cost,
+          direction: "out",
+          source: "expense",
+          category: "Mould (Die)",
+          title: `${code} - new die`,
+          method: p.method,
+          expense: {
+            create: {
+              date,
+              categoryId: categoryId!,
+              title: `${code} - new die`,
+              amount: p.cost,
+              vendorId: p.vendorId || null,
+              notes: p.notes?.trim() || null,
+            },
           },
         },
-      },
-      include: { expense: true },
-    });
-    expenseId = entry.expense?.id ?? null;
-  }
+        include: { expense: true },
+      });
+      expenseId = entry.expense?.id ?? null;
+    }
 
-  await prisma.die.create({
-    data: {
-      code,
-      brickSizeId: p.brickSizeId || null,
-      vendorId: p.vendorId || null,
-      cost: p.cost,
-      purchasedAt: date,
-      notes: p.notes?.trim() || null,
-      expenseId,
-      usages: { create: [{ side: 1, startedAt: date }] },
-    },
+    await tx.die.create({
+      data: {
+        code,
+        brickSizeId: p.brickSizeId || null,
+        vendorId: p.vendorId || null,
+        cost: p.cost,
+        purchasedAt: date,
+        notes: p.notes?.trim() || null,
+        expenseId,
+        usages: { create: [{ side: 1, startedAt: date }] },
+      },
+    });
   });
 
   revalidatePath("/die");
@@ -142,6 +140,14 @@ export async function retireDie(dieId: string, dateStr: string) {
 // Re-open the last closed side — the undo for a mis-tap.
 export async function reopenDieSide(usageId: string) {
   await requireArea("die");
+  const usage = await prisma.dieUsage.findUnique({ where: { id: usageId } });
+  if (!usage) throw new Error("That die side no longer exists.");
+  // Two open faces would count bricks against both. Only reopen when nothing
+  // else on this die is running.
+  const running = await prisma.dieUsage.count({
+    where: { dieId: usage.dieId, endedAt: null, id: { not: usageId } },
+  });
+  if (running > 0) throw new Error("Close the side that is running now before reopening an earlier one.");
   await prisma.dieUsage.update({ where: { id: usageId }, data: { endedAt: null } });
   revalidatePath("/die");
 }
@@ -159,16 +165,18 @@ export async function deleteDie(dieId: string) {
   if (!die) return;
   // Usages cascade with the die; the expense is removed with its cash entry so
   // deleting a mistaken die purchase doesn't leave money behind.
-  await prisma.die.delete({ where: { id: dieId } });
-  if (die.expenseId) {
-    const expense = await prisma.expense.findUnique({ where: { id: die.expenseId } });
-    if (expense) {
-      await prisma.expense.delete({ where: { id: expense.id } });
-      if (expense.cashEntryId) {
-        await prisma.cashEntry.delete({ where: { id: expense.cashEntryId } });
+  await prisma.$transaction(async (tx) => {
+    await tx.die.delete({ where: { id: dieId } });
+    if (die.expenseId) {
+      const expense = await tx.expense.findUnique({ where: { id: die.expenseId } });
+      if (expense) {
+        await tx.expense.delete({ where: { id: expense.id } });
+        if (expense.cashEntryId) {
+          await tx.cashEntry.delete({ where: { id: expense.cashEntryId } });
+        }
       }
     }
-  }
+  });
   revalidatePath("/die");
   revalidatePath("/expense");
   revalidatePath("/cash");

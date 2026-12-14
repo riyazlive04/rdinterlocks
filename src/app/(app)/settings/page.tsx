@@ -39,8 +39,8 @@ const sections: Array<{
   {
     group: "Logistics",
     items: [
-      { href: "/settings/vendors", label: "Vendors", sub: "AVM, etc.", icon: "Tag" },
-      { href: "/settings/tippers", label: "Tippers", sub: "Own RD + vendor trucks", icon: "Truck" },
+      { href: "/settings/vendors", label: "Vendors", sub: "Outside parties you pay (AVM, suppliers)", icon: "Tag" },
+      { href: "/settings/tippers", label: "Tippers & lorries", sub: "Own RD + vendor vehicles", icon: "Truck" },
     ],
   },
   {
@@ -66,6 +66,12 @@ const sections: Array<{
   {
     group: "Automation",
     items: [
+      {
+        href: "/settings/alerts",
+        label: "Alerts & limits",
+        sub: "High-risk alerts on the dashboard: stock, tasks, payments, deliveries, expenses",
+        icon: "Clock",
+      },
       {
         href: "/settings/automation",
         label: "Automation",

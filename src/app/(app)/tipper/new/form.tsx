@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { formatISODate } from "@/lib/format";
+import { AddTipperInline } from "../add-tipper";
 
 type Sub = {
   date: string;
@@ -21,19 +22,23 @@ type Sub = {
 };
 
 export function TipperForm({
-  tippers,
+  tippers: initialTippers,
+  vendors,
   sizes,
   initial,
   submitLabel,
   onSubmit,
 }: {
   tippers: Array<{ id: string; name: string; ownership: string; vendorName: string | null }>;
+  // Passing vendors turns on the inline "+ Add tipper / lorry".
+  vendors?: Array<{ id: string; name: string }>;
   sizes: Array<{ id: string; label: string }>;
   initial?: Partial<Sub>;
   submitLabel?: string;
   onSubmit: (d: Sub) => Promise<void>;
 }) {
   const isEdit = !!initial;
+  const [tippers, setTippers] = useState(initialTippers);
   const [date, setDate] = useState(initial?.date ?? formatISODate(new Date()));
   const [tipperId, setTipperId] = useState(initial?.tipperId ?? tippers[0]?.id ?? "");
   const [loadType, setLoadType] = useState<"bricks" | "material">(initial?.loadType ?? "bricks");
@@ -78,6 +83,7 @@ export function TipperForm({
 
   const submit = () => {
     setError(null);
+    if (!tipperId) return setError("Pick a tipper");
     if (!quantity || quantity <= 0) return setError("Enter quantity");
     if (loadType === "bricks" && !brickSizeId) return setError("Pick a brick size");
     if (loadType === "material" && !materialName.trim()) return setError("Enter material name");
@@ -121,6 +127,16 @@ export function TipperForm({
               </option>
             ))}
           </Select>
+          {vendors && (
+            <AddTipperInline
+              vendors={vendors}
+              existingNames={tippers.map((t) => t.name)}
+              onAdded={(t) => {
+                setTippers((l) => [...l, t].sort((a, b) => a.name.localeCompare(b.name)));
+                setTipperId(t.id);
+              }}
+            />
+          )}
         </Field>
         <Field label="Load type">
           <Select value={loadType} onChange={(e) => setLoadType(e.target.value as "bricks" | "material")}>

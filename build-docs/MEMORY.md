@@ -32,6 +32,13 @@ start of every session. Update whenever a decision is made.
 
 ## Decisions
 
+- **Self-hosted on the client's Hostinger VPS (2026-12-02).** 200.141.5.181 → https://200-141-5-181.sslip.io. `/opt/rdi` holds three Docker containers on network `rdi`:
+  - `rdi-db`: postgres:17, restored from a pg_dump of the Supabase `public` schema; not exposed.
+  - `rdi-app`: the `Dockerfile` with Chromium, `CHROME_NO_SANDBOX=1`, env in `/opt/rdi/app.env`.
+  - `rdi-caddy`: automatic HTTPS.
+
+  The cron sweep and (since 2026-12-12) the WhatsApp tick run every 15 min from `/etc/cron.d/rdi`. The tick was enabled when the VPS had no flows or enrollments, so nothing overlaps with the Vercel/Supabase copy (whose own vercel.json cron still ticks Supabase). Once the VPS is the only live copy, retire Vercel/Supabase and point Auratel at the VPS URL.
+
 | Decision | Why |
 |---|---|
 | Manager has the **same access** as Owner (`isAdmin` includes manager) | The factory runs with both seeing the same system; a manager who could not price a quotation could not cover for the owner. They remain distinct role strings because the task hierarchy must tell them apart. |
@@ -93,6 +100,10 @@ start of every session. Update whenever a decision is made.
   (owner, 2026-12-02). Both deployments' crons hit the same data; the tick's
   claim guard and the sweep's idempotency make that safe.
 
+- **Quotation QR = the 2026 template's QR (dharansolars@okaxis)** unless a UPI
+  ID is set in Settings (owner confirmed 2026-12-02). Quotation wording is fixed
+  in `quote-pdf-template.ts`, copied word for word from the owner's template.
+
 ## Conventions
 
 - Areas (`src/lib/access.ts`) answer "may this user open this screen".
@@ -106,6 +117,8 @@ start of every session. Update whenever a decision is made.
   raise the quantity, pick a nearer zone, or type an agreed price").
 
 ## Open questions
+- **Quotation videos (2026-12-07):** configured in the CRM (WhatsApp → Videos, plus a sequence triggered "when a quotation is sent on WhatsApp"); the Meta template is generic so swapping videos needs no re-approval. Deployed to the VPS; tick cron on since 2026-12-12.
+- **WhatsApp via WASI (2026-12-07):** client corrections applied: Tamil only, phone 8667038427, delivery 4–5 working days (also in the quotation PDF), ₹1,000 booking advance, quotation PDF sent only on staff "Send". 11 Tamil templates submitted to Meta via WASI, pending. Sender not yet switched to WASI. See features/whatsapp-templates.md. Quotation videos: 3 in total, at 15/48/96 h after the quotation (waiting on the files).
 
 - **`main`'s `not_done` task status was dropped by the merge (2026-11-03).**
   `main` modelled a task as `wip | done | not_done`, where `not_done` is a
@@ -276,3 +289,12 @@ merge keeps this branch's rule, so **a manager now has full access to
 follows the role decision already recorded above, but it had never applied
 to those screens before.
 
+- **Automation flows + chatbot (2026-12-12):** staff build flows in WhatsApp → Automation flows.
+  - Triggers: stage, quotation sent/accepted, payment approved, delivery done. Fields are mapped per placeholder, with a preview.
+  - Chatbot rules answer incoming messages through the signed WASI webhook.
+  - Decisions: after-sale flows ignore won/lost; flow actions return `{error}` (production hides thrown messages); unknown WhatsApp numbers create no lead (open question for the client); auto-replies skip quiet hours and the daily cap but repeat a rule at most once per 12 h per lead.
+  - Deployed to the VPS, backup `/opt/rdi/backup-2026-12-12-pre-wa-flows.dump`.
+  - Chatbot needs `WASI_WEBHOOK_SECRET` plus WASI webhook setup. See features/whatsapp-automation-flows.md.
+
+- **Mark as sent starts flows (2026-12-14):** "Mark as sent" with WhatsApp chosen fires `quote_sent`, because staff send by hand and the videos must still follow. Printed/email/other don't (the flow follows up on WhatsApp). Decided by the client's request to fix the gap.
+- **WASI incoming webhook (2026-12-14):** WASI generates the signing secret when the forwarding URL is saved in its admin panel; the CRM can't choose it. It isn't shown in WASI's admin UI, only in the save response.

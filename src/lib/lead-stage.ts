@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import type { FlowEvent } from "./wa-trigger";
+import type { FlowContext } from "./wa-fields";
 
 // Days a lead has sat in its current stage, derived purely from
 // stageEnteredAt's age — exactly how stock.ts derives a batch's curing stage
@@ -48,8 +50,48 @@ export async function triggerWaSequencesForStage(
   const lead = await db.lead.findUnique({ where: { id: leadId }, select: { whatsappOptOut: true } });
   if (!lead || lead.whatsappOptOut) return;
 
+  await enrollInSequences(db, leadId, { triggerStageId: stageId });
+}
+
+/**
+ * Enroll a lead into every active flow started by a business event (quotation
+ * sent, accepted, payment approved, delivery done). Called only after the
+ * event's own write succeeded. `context` names the record that triggered it,
+ * so the flow's messages describe that quotation / payment / delivery.
+ */
+export async function triggerWaEvent(
+  db: Prisma.TransactionClient | typeof prisma,
+  event: FlowEvent,
+  leadId: string,
+  context: FlowContext
+): Promise<void> {
+  const lead = await db.lead.findUnique({ where: { id: leadId }, select: { whatsappOptOut: true } });
+  if (!lead || lead.whatsappOptOut) return;
+  await enrollInSequences(db, leadId, { triggerEvent: event }, context);
+}
+
+/**
+ * The same, for callers outside a transaction whose own action must never
+ * fail because of WhatsApp: the business write already happened, so an
+ * enrolment error is logged, not thrown.
+ */
+export async function triggerWaEventSafely(event: FlowEvent, leadId: string | null | undefined, context: FlowContext) {
+  if (!leadId) return;
+  try {
+    await triggerWaEvent(prisma, event, leadId, context);
+  } catch (e) {
+    console.error(`[whatsapp] could not start "${event}" flows for lead ${leadId}`, e);
+  }
+}
+
+async function enrollInSequences(
+  db: Prisma.TransactionClient | typeof prisma,
+  leadId: string,
+  trigger: { triggerStageId: string } | { triggerEvent: FlowEvent },
+  context: FlowContext = {}
+): Promise<void> {
   const sequences = await db.waSequence.findMany({
-    where: { triggerStageId: stageId, active: true },
+    where: { ...trigger, active: true },
     include: { steps: { orderBy: { stepOrder: "asc" }, take: 1 } },
   });
 
@@ -63,12 +105,14 @@ export async function triggerWaSequencesForStage(
         stopReason: null,
         currentStepId: firstStep.id,
         nextRunAt: new Date(Date.now() + firstStep.delayMinutes * 60_000),
+        context: context as Prisma.InputJsonValue,
       },
       create: {
         leadId,
         sequenceId: seq.id,
         currentStepId: firstStep.id,
         nextRunAt: new Date(Date.now() + firstStep.delayMinutes * 60_000),
+        context: context as Prisma.InputJsonValue,
       },
     });
   }

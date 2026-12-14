@@ -21,7 +21,11 @@ export default async function NewLoadingPage() {
         include: { payments: { where: { orderId: null } } },
         orderBy: { name: "asc" },
       }),
-      prisma.tipper.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+      prisma.tipper.findMany({
+        where: { active: true },
+        include: { vendor: true },
+        orderBy: { name: "asc" },
+      }),
       prisma.vendor.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       // Orders still owed bricks, so the entry can book what left the yard
       // against the right one.
@@ -92,7 +96,12 @@ export default async function NewLoadingPage() {
           advance: c.payments.reduce((s, p) => s + p.amount, 0),
         }))}
         orders={orderOptions}
-        tippers={tippers.map((t) => ({ id: t.id, name: t.name, ownership: t.ownership }))}
+        tippers={tippers.map((t) => ({
+          id: t.id,
+          name: t.name,
+          ownership: t.ownership,
+          vendorName: t.vendor?.name ?? null,
+        }))}
         vendors={vendors.map((v) => ({ id: v.id, name: v.name }))}
         onSubmit={async (d) => {
           "use server";

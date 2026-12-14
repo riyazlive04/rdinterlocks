@@ -51,7 +51,19 @@ export default async function WhatsAppDashboardPage() {
                 href="/whatsapp/sequences"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[13px] font-semibold text-ink hover:border-slate-400"
               >
-                Sequences
+                Automation flows
+              </Link>
+              <Link
+                href="/whatsapp/auto-replies"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[13px] font-semibold text-ink hover:border-slate-400"
+              >
+                Chatbot replies
+              </Link>
+              <Link
+                href="/whatsapp/videos"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[13px] font-semibold text-ink hover:border-slate-400"
+              >
+                Videos
               </Link>
             </div>
           ) : undefined

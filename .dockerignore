@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*
+secrets
+scratchpad
+*.pdf
+*.html
+_design-reference
+Images
+docs
+err.log
+.git

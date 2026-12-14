@@ -14,20 +14,27 @@ type SentChannel = "whatsapp" | "print" | "email" | "other";
  * useTransition + router.refresh() + inline-error shape) so a telecaller who
  * learned one screen already knows the other.
  *
- * Nothing here sends a message. `waHref` only OPENS WhatsApp with the text
- * prefilled; the human still presses send, and `markQuotationSent` is what
- * records that they did.
+ * Two ways out: "Send on WhatsApp" sends the PDF through WASI and records
+ * it in one step (lead-linked quotations only); otherwise `waHref` only
+ * OPENS WhatsApp with the text prefilled, the human presses send, and
+ * `markQuotationSent` records that they did (with WhatsApp chosen, that also
+ * starts the follow-up videos).
  */
 export function SendRowActions({
   id,
   whatsappText,
   waHref,
+  canAutoSend,
   onMarkSent,
+  onSendWhatsapp,
 }: {
   id: string;
   whatsappText: string;
   waHref: string | null;
+  /** Lead-linked with a usable phone — the WASI send needs both. */
+  canAutoSend: boolean;
   onMarkSent: (id: string, input: { channel: SentChannel }) => Promise<void>;
+  onSendWhatsapp: (id: string) => Promise<{ error: string } | { ok: true }>;
 }) {
   const router = useRouter();
   const [channel, setChannel] = useState<SentChannel>("whatsapp");
@@ -57,8 +64,30 @@ export function SendRowActions({
     });
   };
 
+  const sendWhatsapp = () => {
+    if (!confirm("Send this quotation PDF to the customer on WhatsApp now?")) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const r = await onSendWhatsapp(id);
+        if ("error" in r) setError(r.error);
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not send on WhatsApp");
+      }
+    });
+  };
+
   return (
     <div className="mt-3 pt-3 border-t border-slate-100">
+      {canAutoSend && (
+        <div className="mb-2">
+          <Button onClick={sendWhatsapp} disabled={isPending} variant="primary" size="sm">
+            <Icon.Chat size={14} /> {isPending ? "Sending…" : "Send on WhatsApp"}
+          </Button>
+          <span className="text-[11px] text-slate-500 ml-2">Sends the PDF and starts the follow-up videos.</span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <a
           href={`/api/quote/${id}/pdf`}
@@ -106,7 +135,7 @@ export function SendRowActions({
         </Button>
       </div>
       <div className="text-[10px] text-slate-400 mt-1.5">
-        No message is sent automatically — send it yourself, then mark it here.
+        {canAutoSend ? "Or send it yourself, then mark it here." : "No message is sent automatically — send it yourself, then mark it here."}
       </div>
       {error && <div className="text-xs text-red-600 mt-2">{error}</div>}
     </div>

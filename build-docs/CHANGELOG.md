@@ -8,6 +8,54 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### WhatsApp automation flows + chatbot replies — 2026-12-12 (uncommitted)
+- Sequences renamed "Automation flows". New triggers: quotation accepted, payment approved, delivery done (plus stage, quotation sent, manual).
+- Step builder: waits in minutes/hours/days, each template placeholder mapped to a CRM field or fixed text, live preview, video picker.
+- Per-flow "stop when won/lost"; after-sale flows keep sending to won leads.
+- Chatbot replies: keyword/exact/fallback rules answering incoming WhatsApp messages via a signed WASI webhook.
+
+### WhatsApp via WASI + quotation videos — 2026-12-07 (uncommitted; deployed to VPS)
+- Sender switched from direct Meta to WASI: named template params and a media header URL.
+- "Send on WhatsApp" on the quotation send list: sends `quotation_shared` with the PDF, marks the quotation sent, and starts "quotation sent" sequences.
+- WhatsApp → Videos library (upload, preview, replace, delete). A step with a video template picks its video.
+- New sequence trigger "When a quotation is sent on WhatsApp". "Sync from WASI" on the Templates page.
+- Quotation PDF delivery terms changed to 4–5 working days.
+- 12 Tamil templates submitted to Meta via WASI (`welcome_message_v2` approved).
+
+### VPS self-host — 2026-12-02 (uncommitted)
+- `Dockerfile`, `.dockerignore`, and `pdf-render.ts` gained a `CHROME_NO_SANDBOX` flag.
+- Deployed to 200.141.5.181 with Postgres 17 holding a copy of the production data, plus Caddy HTTPS.
+
+### Owner requests — 2026-12-02 (uncommitted)
+
+- **Avg bricks per bag**: Production tiles + table column, new-entry form,
+  daily sheet (per row + total), owner and supervisor dashboards
+  (`bricksPerBag` in lib/stock.ts).
+- **Tippers & lorries**: new vehicles were being saved as Vendors, so they only
+  showed in AVM. "+ Add tipper / lorry" on the tipper-load and loading forms
+  (`addTipper`, gated tipper|loading); Settings label "Tippers & lorries";
+  vendors page points vehicles to the right place. Test run-tipper-lists.ts.
+- **Dashboard alerts**: see features/dashboard-alerts.md. New column
+  `Settings.alertLimits` (additive; production push pending).
+- **Quotation PDF**: rebuilt to the owner's 2026 format (Tamil + English pages).
+
+### Call-capture → quotation fixes — 2026-12-02 (uncommitted)
+
+Found by running the Auratel flow end to end on the local stack.
+- **Spoken brick size matched the wrong product.** `6"` from a call became
+  `6"H` (substring match, longest label won), so auto-drafted quotations priced
+  the hollow brick (₹9 instead of ₹43 in the test zone). `bestLabelMatch` in
+  `lib/leads-import.ts`: exact match first, then the longest label inside the
+  spoken text, a label containing the spoken text only if it is the only one.
+  Leads already imported in production keep their old `brickSizeId`.
+- **Die codes:** `Die N` from the highest number + 1 (`lib/die-code.ts`), not
+  the row count, which repeated a code after a delete. `createDie` and
+  `deleteDie` are single transactions. Reopening a die side is refused while
+  another side of that die is running.
+- **Order status:** legacy `open`/`partial` show as Active and `complete` as
+  Completed (were labelled "Cancelled"); a legacy `complete` order is no longer
+  re-derived as open.
+
 ### ERP audit fixes — 2026-12-02
 
 Critical fixes from [AUDIT-2026-12-02.md](AUDIT-2026-12-02.md). No schema change.
@@ -649,3 +697,14 @@ Tests: `run-order-status.ts` **35/35**, wired into `npm run test:unit`.
 `npm test` **1,254 assertions, 0 failures, exit 0**. Merged schema pushes
 cleanly to a throwaway database. `probe-routes.mjs`: **all 60 routes 200** as
 the owner, including the two `main` added.
+
+## 2026-12-14 — WhatsApp video upload progress bar
+
+- WhatsApp → Videos shows an upload progress bar ("Uploading… N%", then "Saving…"). A 14 MB video on a slow connection previously showed only "Uploading…" with no sign of progress.
+- Live CRM setup (data, not code): "Quotation videos" flow created — trigger "Quotation sent on WhatsApp", 3 × `quotation_video` steps at 15 h / +33 h / +48 h with 15-hours.mp4, 48hr.mp4, 96hrs.mp4; active.
+
+## 2026-12-14 — "Mark as sent" starts the video flow; WASI incoming format
+
+- `markQuotationSent` with channel WhatsApp now starts the "quotation sent" flows, like Send on WhatsApp. Staff who send by hand (Open WhatsApp chat → Mark as sent) previously got no follow-up videos. Printed/email/other don't start them.
+- Incoming-message parser reads WASI's `sent_at`, and its comment now documents WASI's real envelope.
+- Upload progress bar is a styled div in the CRM red; Chrome drew `<progress>` green whatever the accent colour.

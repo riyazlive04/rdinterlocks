@@ -267,7 +267,7 @@ export async function syncLeadWonForQuotation(tx: Prisma.TransactionClient, lead
   // Unconditional but self-filtering: only `active` enrollments are touched,
   // so a repeat call is a no-op.
   await tx.waEnrollment.updateMany({
-    where: { leadId, status: "active" },
+    where: { leadId, status: "active", sequence: { stopOnWonLost: true } },
     data: { status: "stopped", stopReason: "stage" },
   });
 }

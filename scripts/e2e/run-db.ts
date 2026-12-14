@@ -72,6 +72,10 @@ process.env.META_APP_SECRET = APP_SECRET;
 process.env.META_VERIFY_TOKEN = "e2e-verify-token";
 process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789";
 process.env.WHATSAPP_ACCESS_TOKEN = "e2e-token";
+// Sends go through WASI; this host is stubbed below and never resolves.
+process.env.WASI_API_KEY = "e2e-wasi-key";
+process.env.WASI_CLIENT_ID = "e2e-client";
+process.env.WASI_BASE_URL = "https://wasi.test";
 
 // ───────────────────────── fetch stub (no real API calls) ────────────────
 
@@ -79,15 +83,15 @@ type FetchCall = { url: string; body: unknown };
 let fetchCalls: FetchCall[] = [];
 let fetchResponder: (url: string, init?: RequestInit) => { status: number; json: unknown } = () => ({
   status: 200,
-  json: { messages: [{ id: `wamid.${randomUUID()}` }] },
+  json: { id: `hub.${randomUUID()}`, messages: [{ id: `wamid.${randomUUID()}` }] },
 });
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
   const u = String(input);
-  // Only Graph API traffic is stubbed; anything else would be a real network
-  // call this suite does not expect to make.
-  if (!u.includes("graph.facebook.com")) return realFetch(input as string, init);
+  // Only Graph API (lead sync) and WASI (sends) traffic is stubbed; anything
+  // else would be a real network call this suite does not expect to make.
+  if (!u.includes("graph.facebook.com") && !u.startsWith("https://wasi.test/")) return realFetch(input as string, init);
   let parsed: unknown = null;
   try {
     parsed = init?.body ? JSON.parse(String(init.body)) : null;
@@ -599,32 +603,40 @@ const TC_DBW04 = tc("TC-DBW-04", "Gate 4-5: quiet hours and the daily cap defer 
   await setDailyCap(3);
 });
 
-const TC_DBW05 = tc("TC-DBW-05", "A successful send is audited; a Graph failure is recorded, not lost", async () => {
+const TC_DBW05 = tc("TC-DBW-05", "A successful send is audited; a WASI failure is recorded, not lost", async () => {
   const lead = await makeLead();
   const template = await makeTemplate();
+  await prisma.waTemplate.update({ where: { id: template.id }, data: { params: ["customer_name", "amount"] } });
   await setQuietHours("open");
   await setDailyCap(10);
 
   fetchCalls = [];
-  fetchResponder = () => ({ status: 200, json: { messages: [{ id: "wamid.HAPPY" }] } });
-  const sent = await sendWaMessage({ leadId: lead.id, templateId: template.id, vars: ["Ramesh", "5000"] });
+  const missing = await sendWaMessage({ leadId: lead.id, templateId: template.id });
+  eq("a template placeholder with no value refuses the send", missing.kind, "refused");
+  eq("without calling WASI", fetchCalls.length, 0);
+
+  fetchResponder = () => ({ status: 200, json: { id: "hub.HAPPY" } });
+  const sent = await sendWaMessage({ leadId: lead.id, templateId: template.id, params: { amount: "5000" } });
   eq("the outcome is sent", sent.kind, "sent");
-  eq("the provider message id is captured", (sent as { waMessageId: string }).waMessageId, "wamid.HAPPY");
-  eq("one Graph call was made", fetchCalls.length, 1);
-  const payload = fetchCalls[0].body as { to: string; type: string; template: { name: string; components?: unknown[] } };
+  eq("the provider message id is captured", (sent as { waMessageId: string }).waMessageId, "hub.HAPPY");
+  eq("one WASI call was made", fetchCalls.length, 1);
+  ok("to the WASI messages endpoint", fetchCalls[0].url === "https://wasi.test/api/v1/messages", fetchCalls[0].url);
+  const payload = fetchCalls[0].body as { client_id: string; to: string; type: string; template: string; params: Record<string, string> };
+  eq("the WASI client id is sent", payload.client_id, "e2e-client");
   eq("the recipient is a full MSISDN", payload.to, "919876543210");
   eq("it is a template send, never free text", payload.type, "template");
-  eq("the template name is the Meta-approved one", payload.template.name, template.name);
-  ok("body variables were passed through", Array.isArray(payload.template.components), JSON.stringify(payload.template));
+  eq("the template name is the approved one", payload.template, template.name);
+  eq("customer_name defaults to the lead's name", payload.params.customer_name, lead.customerName);
+  eq("given params pass through", payload.params.amount, "5000");
 
-  const row = await prisma.waMessage.findFirstOrThrow({ where: { leadId: lead.id, waMessageId: "wamid.HAPPY" } });
+  const row = await prisma.waMessage.findFirstOrThrow({ where: { leadId: lead.id, waMessageId: "hub.HAPPY" } });
   eq("the audit row is marked sent", row.status, "sent");
   ok("with the verbatim API response stored", !!row.apiResponse);
   ok("and a sentAt timestamp", !!row.sentAt);
 
   fetchResponder = () => ({ status: 400, json: { error: { message: "Template not found" } } });
-  const failed = await sendWaMessage({ leadId: lead.id, templateId: template.id });
-  eq("a Graph error surfaces as failed", failed.kind, "failed");
+  const failed = await sendWaMessage({ leadId: lead.id, templateId: template.id, params: { amount: "5000" } });
+  eq("a WASI error surfaces as failed", failed.kind, "failed");
   ok("carrying the provider's message", /Template not found/.test((failed as { reason: string }).reason), JSON.stringify(failed));
   const failedRow = await prisma.waMessage.findFirstOrThrow({
     where: { leadId: lead.id, status: "failed" },

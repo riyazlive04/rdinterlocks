@@ -11,7 +11,9 @@ import {
   endOfDay,
   relativeTime,
 } from "@/lib/format";
-import { stageForAge } from "@/lib/stock";
+import { bricksPerBag, stageForAge } from "@/lib/stock";
+import { computeRiskAlerts } from "@/lib/alerts";
+import { RiskAlerts } from "./risk-alerts";
 import { can } from "@/lib/access";
 import { roleLabel } from "@/lib/roles";
 import { collectionsQueue } from "@/lib/outstanding";
@@ -360,6 +362,10 @@ export default async function OwnerPanel({ session }: { session: Session }) {
     },
   ];
 
+  // Money alerts follow the revenue gate like every other money figure here.
+  const MONEY_ALERTS = new Set(["clientDues", "vendorPaymentsMonth", "salaryMonth", "dailyExpense"]);
+  const riskAlerts = (await computeRiskAlerts()).filter((a) => canRevenue || !MONEY_ALERTS.has(a.key));
+
   return (
     <>
       <PageHeader
@@ -375,6 +381,8 @@ export default async function OwnerPanel({ session }: { session: Session }) {
           </Link>
         }
       />
+
+      <RiskAlerts alerts={riskAlerts} />
 
       {/* Quick action grid */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-5">
@@ -449,7 +457,7 @@ export default async function OwnerPanel({ session }: { session: Session }) {
         <KPI
           label="Production today"
           value={formatNumber(todayProduction._sum.brickCount ?? 0)}
-          sub={`${(todayProduction._sum.cementBagsUsed ?? 0).toFixed(1)} cement bags · ${todayProduction._sum.damagedCount ?? 0} damaged`}
+          sub={`${(todayProduction._sum.cementBagsUsed ?? 0).toFixed(1)} cement bags · avg ${bricksPerBag(todayProduction._sum.brickCount ?? 0, todayProduction._sum.cementBagsUsed ?? 0) ?? "-"}/bag · ${todayProduction._sum.damagedCount ?? 0} damaged`}
           tone="ink"
           icon={<Icon.Brick size={18} color="#fff" />}
         />

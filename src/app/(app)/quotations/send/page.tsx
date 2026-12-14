@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons";
 import { formatINR, formatNumber, formatShortDate } from "@/lib/format";
 import { displayPhone, orDash } from "@/lib/leads";
 import { toWhatsAppRecipient } from "@/lib/whatsapp-send";
-import { markQuotationSent } from "../actions";
+import { markQuotationSent, sendQuotationOnWhatsapp } from "../actions";
 import { quotationWhatsappText, waMeLink } from "./message";
 import { SendRowActions } from "./row-actions";
 
@@ -168,7 +168,9 @@ export default async function QuotationSendPage() {
                   id={q.id}
                   whatsappText={whatsappText}
                   waHref={waHref}
+                  canAutoSend={!!q.lead && !!toWhatsAppRecipient(phone)}
                   onMarkSent={markQuotationSent}
+                  onSendWhatsapp={sendQuotationOnWhatsapp}
                 />
               </Card>
             );

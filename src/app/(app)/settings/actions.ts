@@ -8,6 +8,7 @@ import { getSession, requireAdmin } from "@/lib/auth";
 import { triggerWaSequencesForStage } from "@/lib/lead-stage";
 import { isValidVpa } from "@/lib/upi-vpa";
 import { isAreaKey } from "@/lib/access";
+import { ALERT_LIMITS } from "@/lib/alerts";
 import { ROLES, canAdministerUser, canConferRole, canSetUserAreas, isFullAccess, isOwner, passwordProblem } from "@/lib/roles";
 
 // ─── Brick sizes ───────────────────────────────────────────────────────
@@ -604,6 +605,27 @@ export async function updateAutomationSettings(data: z.infer<typeof automationSc
   revalidatePath("/quotations");
   revalidatePath("/leads");
   revalidatePath("/fulfilment");
+}
+
+// ─── Dashboard alert limits ───────────────────────────────────────────
+
+const alertLimitsSchema = z.object(
+  Object.fromEntries(ALERT_LIMITS.map((l) => [l.key, z.number().finite().nonnegative().max(1e9)])) as Record<
+    (typeof ALERT_LIMITS)[number]["key"],
+    z.ZodNumber
+  >
+);
+
+export async function updateAlertLimits(data: z.infer<typeof alertLimitsSchema>) {
+  await requireAdmin();
+  const p = alertLimitsSchema.parse(data);
+  await prisma.settings.upsert({
+    where: { id: "default" },
+    create: { id: "default", alertLimits: p },
+    update: { alertLimits: p },
+  });
+  revalidatePath("/settings/alerts");
+  revalidatePath("/");
 }
 
 // ─── Security ─────────────────────────────────────────────────────────
