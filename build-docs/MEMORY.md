@@ -32,6 +32,8 @@ start of every session. Update whenever a decision is made.
 
 ## Decisions
 
+- **Auratel top-up wiring (2026-12-23).** Auratel's console is under `/admin` on `auratel.sirahdigital.in` (auratel.in is marketing only), so `AURA_PAYMENT_URL=https://auratel.sirahdigital.in/admin/owner/billing/rd-credit`. Auratel calls RD with the `auratel` entry of `INTEGRATION_API_KEYS` (key file `/root/rdi-auratel-api-key` on the RD VPS). Auratel prod needs `RD_EXTERNAL_BILLING_*`: ORG_ID `423dcf03-7af9-47bd-adfe-337a4ac97034` ("RD Interlock Brick"), BASE/REDIRECT `https://crm.rdbricks.in`, WEBHOOK_SECRET = RD's `AURA_PAYMENT_WEBHOOK_SECRET`, RATE 4300 (the live rate Auratel set 2026-12-03). Turning these on also turns on the quota gate: at zero balance RD's calls stop being transcribed. Payer must sign in to Auratel as an owner/manager of RD's workspace. The ledger still holds ₹140 of Nov SANDBOX top-ups.
+
 - **Self-hosted on the client's Hostinger VPS (2026-12-02).** 200.141.5.181 → https://200-141-5-181.sslip.io. `/opt/rdi` holds three Docker containers on network `rdi`:
   - `rdi-db`: postgres:17, restored from a pg_dump of the Supabase `public` schema; not exposed.
   - `rdi-app`: the `Dockerfile` with Chromium, `CHROME_NO_SANDBOX=1`, env in `/opt/rdi/app.env`.

@@ -8,6 +8,10 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### Auratel credits: Settings card + payment URL — 2026-12-23
+- Settings: credits moved out of "Automation" into its own "Billing" group as "Auratel credits"; subtitle no longer claims RD sets the rate.
+- Top-up failed: the VPS `AURA_PAYMENT_URL` was a dead trycloudflare quick tunnel, and Auratel production had no `RD_EXTERNAL_BILLING_*` keys. VPS `app.env` now points at `https://auratel.sirahdigital.in/admin/owner/billing/rd-credit` and has a dedicated `auratel` API key (backup `app.env.bak-2026-12-23-aura-credits`). Container restart + Auratel keys pending (see MEMORY).
+
 ### WhatsApp automation flows + chatbot replies — 2026-12-12 (uncommitted)
 - Sequences renamed "Automation flows". New triggers: quotation accepted, payment approved, delivery done (plus stage, quotation sent, manual).
 - Step builder: waits in minutes/hours/days, each template placeholder mapped to a CRM field or fixed text, live preview, video picker.

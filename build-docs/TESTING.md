@@ -360,3 +360,9 @@ Local Postgres `rdilocal`; WASI stubbed.
 - New: `FLOW-06` (channel rule + enrolment with `{quotationId}`), `BOT-04` (WASI's exact `message.received` envelope from its source: sender/id/text/time; a reply stops the flow; Tamil STOP opts out). `run-wa-flows` 72/72.
 - `npm test` exit 0: typecheck, eslint 0 errors (17 old warnings in untouched files), all unit and DB suites, 0 failures.
 - Browser, local dev server: Mark as sent (WhatsApp) on a lead quotation → lead enrolled in "Quotation videos", first message due in 15 h. With no steps in the flow, nothing enrols (correct). Upload bar fill rgb(225,29,44) on slate track, 0% → 100% → "Saving…".
+
+### 2026-12-23 — Auratel credits card + payment URL
+
+- `tsc` clean; `run-offline` 139/139, `run-nav` 50/50, `run-credits` 43/43, `check-page-auth` PASS (88 pages).
+- Live before the change: the card existed on crm.rdbricks.in, filed under "Automation". Auratel's `/admin/owner/billing/rd-credit` 307s to Auratel login (page exists).
+- Not verified yet: the new card live, and a real top-up end to end (both wait on the container restarts).

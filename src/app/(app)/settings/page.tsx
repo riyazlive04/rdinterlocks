@@ -78,10 +78,15 @@ const sections: Array<{
         sub: "Review gate, auto-drafted quotations, lead assignment, quote expiry",
         icon: "Clock",
       },
+    ],
+  },
+  {
+    group: "Billing",
+    items: [
       {
         href: "/credits",
-        label: "Transcription credits",
-        sub: "Prepaid balance Aura draws from, rate per hour, ledger",
+        label: "Auratel credits",
+        sub: "Top up transcription credits, balance, ledger",
         icon: "Tag",
       },
     ],
