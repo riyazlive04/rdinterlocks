@@ -26,6 +26,17 @@ export async function recordTopUp(data: { rupees: number; note: string }) {
   revalidatePath("/credits");
 }
 
+export async function setTranscriptionEnabled(enabled: boolean) {
+  await requireAdmin();
+  if (typeof enabled !== "boolean") throw new Error("Invalid value.");
+  await prisma.settings.upsert({
+    where: { id: "default" },
+    update: { transcriptionEnabled: enabled },
+    create: { id: "default", transcriptionEnabled: enabled },
+  });
+  revalidatePath("/credits");
+}
+
 export async function recordAdjustment(data: { rupees: number; note: string }) {
   const session = await requireAdmin();
   const rupees = Number(data.rupees);

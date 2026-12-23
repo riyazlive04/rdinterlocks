@@ -366,3 +366,8 @@ Local Postgres `rdilocal`; WASI stubbed.
 - `tsc` clean; `run-offline` 139/139, `run-nav` 50/50, `run-credits` 43/43, `check-page-auth` PASS (88 pages).
 - Live before the change: the card existed on crm.rdbricks.in, filed under "Automation". Auratel's `/admin/owner/billing/rd-credit` 307s to Auratel login (page exists).
 - Not verified yet: the new card live, and a real top-up end to end (both wait on the container restarts).
+
+### 2026-12-23 — Transcription on/off switch
+
+- Local test DB (`rdi-test-pg2`, 55433, schema pushed): `run-transcription` 45/45 incl. TX-10 (off denies with `transcription_off` despite a 2h balance) and TX-11 (back on allows). `run-credits` 43/43. `run-aura-webhook` 42/42 twice; the first run after the DB start threw once in AURA-CREDIT-01 and did not repeat.
+- `tsc` and eslint clean.

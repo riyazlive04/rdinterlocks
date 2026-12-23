@@ -72,6 +72,14 @@ async function cleanup() {
   await prisma.transcriptionRate.deleteMany({ where: { note: RATE_NOTE } });
 }
 
+async function setEnabled(transcriptionEnabled: boolean) {
+  await prisma.settings.upsert({
+    where: { id: "default" },
+    update: { transcriptionEnabled },
+    create: { id: "default", transcriptionEnabled },
+  });
+}
+
 async function setRate(paisePerHour: number) {
   // getActiveRate() picks the most recent effectiveAt row, so a new one
   // supersedes whatever existed. Sleep 2ms so two consecutive setRate calls
@@ -121,6 +129,33 @@ const cases = [
     eq("reason", r.json.reason, "no_rate_configured");
     eq("balanceSeconds", r.json.balanceSeconds, 0);
     eq("minimumSeconds", r.json.minimumSeconds, 300);
+  }),
+
+  tc("TX-10", "GET /quota with transcription switched off denies with transcription_off despite a 2-hour balance", async () => {
+    await cleanup();
+    await setRate(3500);
+    await topUp(7000);
+    await setEnabled(false);
+    try {
+      const r = await getQuota(BEARER);
+      eq("status", r.status, 200);
+      eq("allowed", r.json.allowed, false);
+      eq("reason", r.json.reason, "transcription_off");
+      eq("balanceSeconds", r.json.balanceSeconds, 0);
+    } finally {
+      await setEnabled(true);
+    }
+  }),
+
+  tc("TX-11", "GET /quota after switching transcription back on allows again", async () => {
+    await cleanup();
+    await setRate(3500);
+    await topUp(7000);
+    await setEnabled(false);
+    await setEnabled(true);
+    const r = await getQuota(BEARER);
+    eq("allowed", r.json.allowed, true);
+    eq("balanceSeconds", r.json.balanceSeconds, 7200);
   }),
 
   tc("TX-02", "GET /quota with rate but empty balance returns allowed:false, below_minimum", async () => {

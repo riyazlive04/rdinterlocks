@@ -4,11 +4,12 @@ import { PageHeader, Card, Pill } from "@/components/ui";
 import {
   getActiveRate,
   getBalancePaise,
+  getTranscriptionEnabled,
   paiseToRupees,
   secondsToHM,
 } from "@/lib/transcription-credits";
 import { getAuraPaymentConfig } from "@/lib/aura-payments";
-import { recordTopUp, recordAdjustment } from "./actions";
+import { recordTopUp, recordAdjustment, setTranscriptionEnabled } from "./actions";
 import { PayForm } from "./PayForm";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export default async function CreditsPage({
     ? await prisma.creditLedger.findUnique({ where: { externalRef: returnedPaymentId } })
     : null;
 
-  const [balancePaise, rate, ledger, users] = await Promise.all([
+  const [balancePaise, rate, ledger, users, enabled] = await Promise.all([
     getBalancePaise(),
     getActiveRate(),
     prisma.creditLedger.findMany({
@@ -60,6 +61,7 @@ export default async function CreditsPage({
       include: { rate: { select: { paisePerHour: true } } },
     }),
     prisma.user.findMany({ select: { id: true, name: true } }),
+    getTranscriptionEnabled(),
   ]);
   const userName = new Map(users.map((u) => [u.id, u.name] as const));
 
@@ -108,6 +110,36 @@ export default async function CreditsPage({
           Payment cancelled on Auratel. No credit was taken.
         </div>
       )}
+
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-[200px]">
+            <div className="flex items-center gap-2">
+              <div className="text-[13px] font-bold text-ink">Call transcription</div>
+              <Pill tone={enabled ? "success" : "warning"}>{enabled ? "On" : "Off"}</Pill>
+            </div>
+            <div className="text-[12px] text-slate-500 mt-1">
+              {enabled
+                ? "Auratel transcribes new calls and bills them to this balance."
+                : "Off: Auratel still sends leads, but without transcripts, and nothing is billed. Takes effect within a minute."}
+            </div>
+          </div>
+          <form
+            action={async () => {
+              "use server";
+              await setTranscriptionEnabled(!enabled);
+            }}
+          >
+            <button
+              className={`px-4 py-2 rounded-xl text-[13px] font-semibold ${
+                enabled ? "bg-slate-200 text-ink" : "bg-brand-red text-white"
+              }`}
+            >
+              {enabled ? "Turn off" : "Turn on"}
+            </button>
+          </form>
+        </div>
+      </Card>
 
       <div className="grid sm:grid-cols-2 gap-3 mb-6">
         <Card>

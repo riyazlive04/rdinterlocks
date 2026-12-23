@@ -42,6 +42,15 @@ export async function getBalancePaise(): Promise<number> {
   return agg._sum.paise ?? 0;
 }
 
+/** Admin's on/off switch for transcription. No Settings row yet means on. */
+export async function getTranscriptionEnabled(): Promise<boolean> {
+  const s = await prisma.settings.findUnique({
+    where: { id: "default" },
+    select: { transcriptionEnabled: true },
+  });
+  return s?.transcriptionEnabled ?? true;
+}
+
 /** Rate row active at `at` (default now). Returns null if nothing is configured. */
 export async function getActiveRate(at: Date = new Date()) {
   return prisma.transcriptionRate.findFirst({

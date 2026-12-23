@@ -4,6 +4,7 @@ import { authenticateApiRequest } from "@/lib/api-auth";
 import {
   getActiveRate,
   getBalancePaise,
+  getTranscriptionEnabled,
   MIN_SECONDS_FLOOR,
   recordTranscriptionAudit,
 } from "@/lib/transcription-credits";
@@ -122,7 +123,37 @@ export async function GET(req: NextRequest) {
   const limitHeaders = rateLimitHeaders(keyLimit);
 
   // ─── 4. Compute answer ───────────────────────────────────────────────
-  const [rate, balancePaise] = await Promise.all([getActiveRate(), getBalancePaise()]);
+  const [rate, balancePaise, enabled] = await Promise.all([
+    getActiveRate(),
+    getBalancePaise(),
+    getTranscriptionEnabled(),
+  ]);
+
+  // Admin switched transcription off in /credits: deny whatever the balance.
+  if (!enabled) {
+    await recordTranscriptionAudit({
+      kind: "quota",
+      outcome: "ok",
+      statusCode: 200,
+      apiKeyLabel: auth.identity.label,
+      requestId,
+      message: "transcription_off",
+    });
+    return NextResponse.json(
+      {
+        ok: true,
+        apiVersion: API_VERSION,
+        requestId,
+        balancePaise,
+        balanceSeconds: 0,
+        ratePaisePerHour: rate?.paisePerHour ?? 0,
+        minimumSeconds: MIN_SECONDS_FLOOR,
+        allowed: false,
+        reason: "transcription_off",
+      },
+      { headers: { "X-Request-Id": requestId, ...limitHeaders } }
+    );
+  }
 
   // No rate configured: fail closed. Aura has nothing to compute against.
   if (!rate || rate.paisePerHour <= 0) {

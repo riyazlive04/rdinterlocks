@@ -315,6 +315,11 @@ model Settings {
   waQuietHoursEnd   Int    @default(9)
   waDailyCapPerLead Int    @default(3)
 
+  // Master switch for Auratel call transcription. Off makes /quota answer
+  // allowed:false (reason transcription_off): Aura still imports the lead,
+  // without a transcript, and nothing is billed.
+  transcriptionEnabled Boolean @default(true)
+
   // Quotation PDF boilerplate — admin-editable so wording changes (delivery
   // days, T&C, scope) don't need a code deploy. Bullet lists are stored one
   // item per line. Populated by prisma/seed-quote-settings.ts from the

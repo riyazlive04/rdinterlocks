@@ -86,7 +86,7 @@ const sections: Array<{
       {
         href: "/credits",
         label: "Auratel credits",
-        sub: "Top up transcription credits, balance, ledger",
+        sub: "Turn call transcription on or off, top up credits, ledger",
         icon: "Tag",
       },
     ],

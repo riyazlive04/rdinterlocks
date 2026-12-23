@@ -215,3 +215,10 @@ from Sirah OS; no live top-ups until that path exists (MEMORY.md).
 4. Aura-signed rate endpoint (replaced the admin rate editor, 2026-11-12).
 5. Tests for the four endpoints and the paise math.
 6. Hand [../aura-agent-prompt.md](../aura-agent-prompt.md) to the Aura team.
+
+## Transcription on/off switch (2026-12-23)
+- **Purpose:** RD's admin can stop Auratel transcribing (and billing) calls without asking Auratel.
+- **Architecture:** `Settings.transcriptionEnabled` (Boolean, default true; additive column). `/credits` shows On/Off and a Turn off/on button (`setTranscriptionEnabled`, requireAdmin). `/quota` returns `allowed:false, reason:"transcription_off"` while off; Auratel's worker already skips transcription on a deny and still imports the lead. No Auratel change.
+- **Impact map:** `prisma/schema.prisma` (Settings), `lib/transcription-credits.ts`, `api/v1/transcription/quota`, `/credits` page + actions, Settings card text. `/usage` unchanged: a call Aura already transcribed is still billed.
+- **Edge cases:** no Settings row → on. Auratel caches `/quota` for 60s, so the switch takes up to a minute. The button sets the state opposite to what the page showed (fixed at render), so a stale page re-applies a state instead of flipping it back.
+- **Acceptance:** TX-10 off denies with a 2h balance; TX-11 back on allows; card visible only to admins.
