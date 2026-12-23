@@ -10,7 +10,7 @@ to fix commit titles is not worth the risk.
 
 ### Auratel credits: Settings card + payment URL — 2026-12-23
 - Settings: credits moved out of "Automation" into its own "Billing" group as "Auratel credits"; subtitle no longer claims RD sets the rate.
-- Top-up failed: the VPS `AURA_PAYMENT_URL` was a dead trycloudflare quick tunnel, and Auratel production had no `RD_EXTERNAL_BILLING_*` keys. VPS `app.env` now points at `https://auratel.sirahdigital.in/admin/owner/billing/rd-credit` and has a dedicated `auratel` API key (backup `app.env.bak-2026-12-23-aura-credits`). Container restart + Auratel keys pending (see MEMORY).
+- Top-up failed: the VPS `AURA_PAYMENT_URL` was a dead trycloudflare quick tunnel, and Auratel production had no `RD_EXTERNAL_BILLING_*` keys. VPS `app.env` now points at `https://auratel.sirahdigital.in/admin/owner/billing/rd-credit` and has a dedicated `auratel` API key (backup `app.env.bak-2026-12-23-aura-credits`). Deployed 2026-12-23: RD image rebuilt + restarted (rollback container `rdi-app-old-20261223`, image `rdi-app:pre-2026-12-23`); Auratel `RD_EXTERNAL_BILLING_*` set (backup `.env.production.bak-rd-billing-20261223`), api+worker recreated on the same image. Also the on/off switch (column added to the VPS DB after backup `backup-2026-12-23-pre-transcription-switch.dump`).
 
 ### WhatsApp automation flows + chatbot replies — 2026-12-12 (uncommitted)
 - Sequences renamed "Automation flows". New triggers: quotation accepted, payment approved, delivery done (plus stage, quotation sent, manual).

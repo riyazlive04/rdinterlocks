@@ -300,3 +300,5 @@ to those screens before.
 
 - **Mark as sent starts flows (2026-12-14):** "Mark as sent" with WhatsApp chosen fires `quote_sent`, because staff send by hand and the videos must still follow. Printed/email/other don't (the flow follows up on WhatsApp). Decided by the client's request to fix the gap.
 - **WASI incoming webhook (2026-12-14):** WASI generates the signing secret when the forwarding URL is saved in its admin panel; the CRM can't choose it. It isn't shown in WASI's admin UI, only in the save response.
+
+- **Supabase copy is gone (found 2026-12-23).** The Supabase pooler answers "tenant/user postgres.luqdkkxqdaxixtvravwi not found", so the Vercel deploy has no database. The VPS (crm.rdbricks.in) is the only live copy; schema changes go there only. Retire the Vercel project.
