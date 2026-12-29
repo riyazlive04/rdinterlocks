@@ -378,3 +378,8 @@ Local Postgres `rdilocal`; WASI stubbed.
 - Regression: run-aura-webhook 42/42, run-transcription 45/45, run-wa-flows 72/72, test:unit all green, tsc clean.
 - Found on the way: the local test DB lacked `Settings.transcriptionEnabled` (added 2026-12-23), so run-transcription (5) and run-wa-flows failed before this change too. Fixed with a local-only `prisma db push`.
 - Open test debt: FLOW-03 is not isolated. Any other active `payment_approved` flow in the DB (the local "Payment thank-you" example) adds a send. It passes with that flow paused.
+
+## One person, one lead (2026-12-29, local)
+- `run-lead-backfill.ts` BF5 (phone matching) and BF6 (older calls fill blanks only): 28/28; 7 fail on the previous code.
+- Regression: run-db 130, run-actions 229, run-permissions 79, run-wa-flows 72, run-transcription 45, run-aura-webhook 42, run-alerts 12, test:unit all green.
+- Missed the first time: the backfill trial used distinct callers, so repeat calls in two number formats were never exercised. ~150 duplicate leads reached production before the run was paused.

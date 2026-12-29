@@ -556,6 +556,23 @@ export function backfilledCallAt(extra: Record<string, unknown>, now = Date.now(
   return now - t > DAY_MS ? at : null;
 }
 
+/**
+ * The same person under another contactKey. Auratel's key is a hash of the
+ * number as the handset wrote it, so "98…" and "9198…" arrive as two contacts,
+ * and neither matches a Meta lead keyed on the phone itself. A converted lead
+ * is a client now: a fresh enquiry from them stays a new lead, not a conflict.
+ * shortcut: unindexed suffix scan and no unique constraint, add a normalised
+ * phone column if leads pass ~100k or two channels race on one person.
+ */
+function findLeadByPhone(phoneNumber: string) {
+  const phone = normalizePhoneKey(phoneNumber);
+  if (phone.length !== 10) return null;
+  return prisma.lead.findFirst({
+    where: { phoneNumber: { endsWith: phone }, convertedAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+}
+
 export async function importLead(
   values: NormalizedLead,
   extra: Record<string, unknown>,
@@ -592,7 +609,10 @@ export async function importLead(
     platform: true,
   } as const;
 
-  const existing = await prisma.lead.findUnique({ where: { contactKey: values.contactKey } });
+  const existing =
+    (await prisma.lead.findUnique({ where: { contactKey: values.contactKey } })) ??
+    (await findLeadByPhone(values.phoneNumber));
+  const backfilledAt = backfilledCallAt(extra);
 
   // Was this exact call already recorded against any lead? A retried
   // extraction re-sends the same callId and must not bump callSequence again —
@@ -617,9 +637,16 @@ export async function importLead(
     }
 
     const replace = mode === "replace";
-    const text = (next: string, prev: string) => (replace || next ? next : prev);
+    const prevExtra = (existing.extra as Record<string, unknown> | null) ?? {};
+    // A backfilled call older than what the lead already reflects only fills
+    // blanks. No recorded call time means the lead predates that field: assume newer.
+    const lastCallAt = Date.parse(String(prevExtra.callStartedAt ?? ""));
+    const older =
+      !replace && backfilledAt !== null && !(backfilledAt.getTime() >= lastCallAt);
+    const text = (next: string, prev: string) =>
+      older ? prev || next : replace || next ? next : prev;
     const num = (next: number | null, prev: number | null) =>
-      replace || next !== null ? next : prev;
+      older ? prev ?? next : replace || next !== null ? next : prev;
     // Nullable meta-tracking fields only ever come from the Meta channel, so
     // a Transcriber update (sourceMeta undefined) leaves them exactly as they
     // were — this is what lets the two channels share one Lead row without
@@ -629,13 +656,19 @@ export async function importLead(
 
     const isNewCall = !!values.callId && !priorCallSeen;
 
+    // `older` must not stamp its own call time on the lead, or the next old
+    // call would look newer than what is there.
     const mergedExtra = replace
       ? extra
-      : { ...((existing.extra as Record<string, unknown> | null) ?? {}), ...extra };
+      : older
+        ? { ...extra, ...prevExtra, callStartedAt: prevExtra.callStartedAt }
+        : { ...prevExtra, ...extra };
 
     // "new" is the default, not an assertion — don't let it undo a real stage.
     const finalQuotationStage =
-      replace || values.quotationStage !== "new" ? values.quotationStage : existing.quotationStage;
+      replace || (values.quotationStage !== "new" && !older)
+        ? values.quotationStage
+        : existing.quotationStage;
 
     // Keep stageId in sync ONLY when quotationStage actually changed and
     // resolves to a configured, active stage — never on every re-import, and
@@ -661,7 +694,11 @@ export async function importLead(
         costPerBrick: num(values.costPerBrick, existing.costPerBrick),
         totalBudget: num(values.totalBudget, existing.totalBudget),
         notes: text(values.notes, existing.notes),
-        followUpDate: replace || values.followUpDate ? values.followUpDate : existing.followUpDate,
+        followUpDate: older
+          ? existing.followUpDate ?? values.followUpDate
+          : replace || values.followUpDate
+            ? values.followUpDate
+            : existing.followUpDate,
         quotationStage: finalQuotationStage,
         ...(stageSync ? { stageId: stageSync.id, stageEnteredAt: new Date() } : {}),
         callSequence: isNewCall ? existing.callSequence + 1 : existing.callSequence,
@@ -696,7 +733,6 @@ export async function importLead(
     const stageSync = await resolveStageBySlug(values.quotationStage);
     // A backfilled call keeps the date it happened, so it doesn't pose as
     // today's lead, and never starts a WhatsApp flow for a weeks-old enquiry.
-    const backfilledAt = backfilledCallAt(extra);
     const created = await prisma.lead.create({
       data: {
         ...(backfilledAt ? { createdAt: backfilledAt } : {}),

@@ -6,7 +6,8 @@ Auratel stopped sending RD's call leads from 2026-11-03 (transcription off on it
 ## Architecture
 - `backfilledCallAt(extra)` in `src/lib/leads-import.ts`: reads `extra.callStartedAt` (Auratel's field map already sends it; it lands in `extra` as an unmodelled field). Returns the date only if it parses, is after 2020-01-01, is not in the future, and is older than 24 h.
 - `importLead` create branch: `createdAt` and `stageEnteredAt` = that date; `triggerWaSequencesForStage` skipped.
-- Updates to an existing lead are unchanged (no date rewrite, stage sequences only fire on a stage change).
+- Existing lead is found by contactKey, then by the last 10 digits of the phone (`findLeadByPhone`, converted leads excluded).
+- Update from a backfilled call older than `lead.extra.callStartedAt` (or when the lead has none): fills blanks only, never the stage. Newer calls update as before. `createdAt` is never rewritten.
 
 ## Impact map
 - `POST /api/v1/leads/import`: same contract, no new field. Other sources (Meta, webhooks) send no `callStartedAt` → unchanged.
@@ -24,3 +25,5 @@ Auratel stopped sending RD's call leads from 2026-11-03 (transcription off on it
 2. Fresh call → dated now, enrolled in the stage-entry flow as before.
 3. No call time → unchanged.
 4. Bad call times are ignored.
+5. The same number written 98…, 9198…, +9198… or 098… lands on one lead.
+6. An older call never replaces a newer name or detail.

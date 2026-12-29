@@ -8,6 +8,10 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### One person, one lead: match imports by phone — 2026-12-29
+- `importLead` falls back to the last 10 digits of the phone when the contactKey is new (converted leads excluded). Auratel hashes the number as written, so "98…" and "9198…" were two leads.
+- A backfilled call older than what the lead reflects only fills blanks. Doc: features/lead-backfill-dates.md.
+
 ### Backfilled call leads keep their real date — 2026-12-29
 - `importLead`: a new lead from a call older than 24 h (`extra.callStartedAt`) is dated at the call (createdAt, stageEnteredAt) and never starts a stage-entry WhatsApp flow. Fresh calls and other sources unchanged.
 - Why: Auratel's 2026-11-03 to 2026-12-29 gap is being re-sent (~7,100 calls). Doc: features/lead-backfill-dates.md.
