@@ -539,6 +539,23 @@ export type ImportResult =
  * cannot blank out details an earlier one got right. Pass mode="replace" to
  * overwrite unconditionally.
  */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EARLIEST_CALL = Date.UTC(2020, 0, 1);
+
+/**
+ * When the call behind this import happened, if it is older than a day: a
+ * backfilled call. Read from `extra.callStartedAt` (Auratel's field map sends
+ * it). Future or implausibly old values are ignored, never trusted.
+ */
+export function backfilledCallAt(extra: Record<string, unknown>, now = Date.now()): Date | null {
+  const raw = extra.callStartedAt;
+  if (typeof raw !== "string") return null;
+  const at = new Date(raw);
+  const t = at.getTime();
+  if (Number.isNaN(t) || t < EARLIEST_CALL || t > now) return null;
+  return now - t > DAY_MS ? at : null;
+}
+
 export async function importLead(
   values: NormalizedLead,
   extra: Record<string, unknown>,
@@ -677,8 +694,12 @@ export async function importLead(
 
   try {
     const stageSync = await resolveStageBySlug(values.quotationStage);
+    // A backfilled call keeps the date it happened, so it doesn't pose as
+    // today's lead, and never starts a WhatsApp flow for a weeks-old enquiry.
+    const backfilledAt = backfilledCallAt(extra);
     const created = await prisma.lead.create({
       data: {
+        ...(backfilledAt ? { createdAt: backfilledAt } : {}),
         contactKey: values.contactKey,
         callId: values.callId,
         customerName: values.customerName,
@@ -693,7 +714,7 @@ export async function importLead(
         notes: values.notes,
         followUpDate: values.followUpDate,
         quotationStage: values.quotationStage,
-        ...(stageSync ? { stageId: stageSync.id, stageEnteredAt: new Date() } : {}),
+        ...(stageSync ? { stageId: stageSync.id, stageEnteredAt: backfilledAt ?? new Date() } : {}),
         callSequence: 1,
         isFollowUp: false,
         brickSizeId: refs.brickSizeId,
@@ -708,7 +729,7 @@ export async function importLead(
       },
       select,
     });
-    if (stageSync && !stageSync.isWon && !stageSync.isLost) {
+    if (stageSync && !stageSync.isWon && !stageSync.isLost && !backfilledAt) {
       await triggerWaSequencesForStage(prisma, created.id, stageSync.id);
     }
     return { outcome: "created", lead: created };

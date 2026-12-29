@@ -372,3 +372,9 @@ Local Postgres `rdilocal`; WASI stubbed.
 - Local test DB (`rdi-test-pg2`, 55433, schema pushed): `run-transcription` 45/45 incl. TX-10 (off denies with `transcription_off` despite a 2h balance) and TX-11 (back on allows). `run-credits` 43/43. `run-aura-webhook` 42/42 twice; the first run after the DB start threw once in AURA-CREDIT-01 and did not repeat.
 - `tsc` and eslint clean.
 - Live 2026-12-23: Auratel worker → RD `/quota` with the new key: HTTP 200, `allowed:true`, ₹187.20 / 4300 paise/hr. Rate push: "already current". Live build contains the credits switch card and the Settings "Auratel credits" card; container env has the new `AURA_PAYMENT_URL`. Not checked by hand in the browser (it would not load pages) and no real top-up made.
+
+## Backfilled call leads keep their real date (2026-12-29, local)
+- `scripts/e2e/run-lead-backfill.ts`: 14/14 (AC1–4).
+- Regression: run-aura-webhook 42/42, run-transcription 45/45, run-wa-flows 72/72, test:unit all green, tsc clean.
+- Found on the way: the local test DB lacked `Settings.transcriptionEnabled` (added 2026-12-23), so run-transcription (5) and run-wa-flows failed before this change too. Fixed with a local-only `prisma db push`.
+- Open test debt: FLOW-03 is not isolated. Any other active `payment_approved` flow in the DB (the local "Payment thank-you" example) adds a send. It passes with that flow paused.

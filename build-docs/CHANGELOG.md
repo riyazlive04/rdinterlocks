@@ -8,6 +8,10 @@ to fix commit titles is not worth the risk.
 
 ## Built
 
+### Backfilled call leads keep their real date — 2026-12-29
+- `importLead`: a new lead from a call older than 24 h (`extra.callStartedAt`) is dated at the call (createdAt, stageEnteredAt) and never starts a stage-entry WhatsApp flow. Fresh calls and other sources unchanged.
+- Why: Auratel's 2026-11-03 to 2026-12-29 gap is being re-sent (~7,100 calls). Doc: features/lead-backfill-dates.md.
+
 ### Auratel credits: Settings card + payment URL — 2026-12-23
 - Settings: credits moved out of "Automation" into its own "Billing" group as "Auratel credits"; subtitle no longer claims RD sets the rate.
 - Top-up failed: the VPS `AURA_PAYMENT_URL` was a dead trycloudflare quick tunnel, and Auratel production had no `RD_EXTERNAL_BILLING_*` keys. VPS `app.env` now points at `https://auratel.sirahdigital.in/admin/owner/billing/rd-credit` and has a dedicated `auratel` API key (backup `app.env.bak-2026-12-23-aura-credits`). Deployed 2026-12-23: RD image rebuilt + restarted (rollback container `rdi-app-old-20261223`, image `rdi-app:pre-2026-12-23`); Auratel `RD_EXTERNAL_BILLING_*` set (backup `.env.production.bak-rd-billing-20261223`), api+worker recreated on the same image. Also the on/off switch (column added to the VPS DB after backup `backup-2026-12-23-pre-transcription-switch.dump`).
